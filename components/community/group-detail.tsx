@@ -63,7 +63,10 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
   const pendingCount = joinRequests.filter((r) => r.groupId === group.id && r.status === "pending").length
   const groupAlerts = eventAlerts.filter((a) => a.groupId === group.id)
 
-  const operators = ["연습", "배차장관리자", "스카이킹", "사다리왕"]
+  // group.members에서 role이 "manager"인 회원의 이름(닉네임) 목록 (실제 데이터 기반)
+  const operators = (group.members || [])
+    .filter((m) => m.role === "manager")
+    .map((m) => m.name ? `${m.name}(${m.nickname})` : m.nickname)
   const bankInfo = group.bankInfo
 
   const getVehiclesByOwner = useVehicleStore((s) => s.getVehiclesByOwner)

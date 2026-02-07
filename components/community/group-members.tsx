@@ -24,21 +24,25 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
   const [showSearch, setShowSearch] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [showManagePopup, setShowManagePopup] = React.useState(false)
-  const [selectedMember, setSelectedMember] = React.useState<string | null>(null)
+  const [selectedMemberId, setSelectedMemberId] = React.useState<string | null>(null)
+  const [selectedMemberNick, setSelectedMemberNick] = React.useState<string | null>(null)
 
-  // 해당 모임방의 운영자 목록
-  const groupOperators = (group.members || [])
+  // 해당 모임방의 운영자 목록 (group.members에서 동적으로 파생 - 로컬 state 아님)
+  const operators = (group.members || [])
     .filter((m) => m.role === "manager")
     .map((m) => m.nickname)
-  const [operators, setOperators] = React.useState<string[]>(groupOperators)
 
   // 해당 모임방의 members 배열에서 장비 타입별로 필터
+  // - 모임방이 단일 장비(sky/ladder)이면 모든 회원이 해당 장비 탭에 표시
+  // - 모임방이 both이면 각 회원의 equipment 필드 기준으로 분류
   const groupMembers = group.members || []
+  const isSkyOnlyGroup = group.equipment === "sky"
+  const isLadderOnlyGroup = group.equipment === "ladder"
   const skyMembersForGroup = groupMembers.filter((m) =>
-    m.equipment === "스카이" || m.equipment === "sky" || group.equipment === "sky" || group.equipment === "both"
+    isSkyOnlyGroup || m.equipment === "스카이" || m.equipment === "sky" || (!m.equipment && !isLadderOnlyGroup)
   )
   const ladderMembersForGroup = groupMembers.filter((m) =>
-    m.equipment === "사다리" || m.equipment === "ladder" || group.equipment === "ladder" || group.equipment === "both"
+    isLadderOnlyGroup || m.equipment === "사다리" || m.equipment === "ladder"
   )
   const currentMemberData = equipment === "sky" ? skyMembersForGroup : ladderMembersForGroup
   const tonnageOptions = equipment === "sky" ? SKY_MEMBER_TONNAGES : LADDER_MEMBER_TONNAGES
@@ -142,11 +146,11 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
       </div>
 
       {/* Member table */}
-      <div className="flex-1 overflow-x-auto overflow-y-auto">
+      <div className="flex-1 overflow-x-auto overflow-y-auto pb-24">
         <table className="w-full text-sm min-w-[800px]">
           <thead className="bg-muted sticky top-0">
             <tr>
-              {["닉네임", "관리", "점호상태", "운영장비", "대표장비톤수", "차고지", "핸드폰번호", "계좌정보"].map((h) => (
+              {["닉네임", "이름", "관리", "점호상태", "운영장비", "대표장비톤수", "차고지", "핸드폰번호", "계좌정보"].map((h) => (
                 <th key={h} className="py-3 px-2 text-center font-medium text-xs border-b border-border whitespace-nowrap">
                   {h}
                 </th>
@@ -167,13 +171,17 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
                     )}
                   </span>
                 </td>
+                <td className="py-3 px-2 text-center whitespace-nowrap text-xs text-muted-foreground">
+                  {member.name || "-"}
+                </td>
                 <td className="py-3 px-2 text-center whitespace-nowrap">
                   <Button
                     variant="outline"
                     size="sm"
                     className="h-6 px-2 text-xs bg-transparent"
                     onClick={() => {
-                      setSelectedMember(member.nickname)
+                      setSelectedMemberId(member.memberId)
+                      setSelectedMemberNick(member.nickname)
                       setShowManagePopup(true)
                     }}
                   >
@@ -215,7 +223,7 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
       </div>
 
       {/* Member manage popup */}
-      {showManagePopup && selectedMember && (
+      {showManagePopup && selectedMemberId && selectedMemberNick && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-card rounded-lg w-full max-w-sm">
             <div className="flex items-center justify-between p-4 border-b border-border">
@@ -223,7 +231,8 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
               <button
                 onClick={() => {
                   setShowManagePopup(false)
-                  setSelectedMember(null)
+                  setSelectedMemberId(null)
+                  setSelectedMemberNick(null)
                 }}
               >
                 <X className="w-5 h-5" />
@@ -231,39 +240,47 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
             </div>
             <div className="p-4">
               <p className="text-sm text-muted-foreground mb-4">
-                <span className="font-medium text-foreground">{selectedMember}</span> 님
+                <span className="font-medium text-foreground">{selectedMemberNick}</span> 님
               </p>
               <div className="space-y-2">
-                <Button
-                  variant="outline"
-                  className="w-full justify-start bg-transparent"
-                  onClick={() => {
-                    if (operators.includes(selectedMember)) {
-                      setOperators(operators.filter((o) => o !== selectedMember))
-                      alert(`${selectedMember} 님의 운영자 지정이 철회되었습니다.`)
-                    } else {
-                      setOperators([...operators, selectedMember])
-                      alert(`${selectedMember} 님이 운영자로 지정되었습니다.`)
-                    }
-                    setShowManagePopup(false)
-                    setSelectedMember(null)
-                  }}
-                >
-                  <Users className="w-4 h-4 mr-2" />
-                  {operators.includes(selectedMember) ? "운영자 지정철회" : "운영자 지정"}
-                </Button>
+                {(() => {
+                  const isManager = operators.includes(selectedMemberNick)
+                  return (
+                    <Button
+                      variant="outline"
+                      className="w-full justify-start bg-transparent"
+                      onClick={() => {
+                        const newRole = isManager ? "member" : "manager"
+                        updateMemberRole(group.id, selectedMemberId, newRole)
+                        if (isManager) {
+                          alert(`${selectedMemberNick} 님의 운영자 지정이 철회되었습니다.`)
+                        } else {
+                          alert(`${selectedMemberNick} 님이 운영자로 지정되었습니다.`)
+                        }
+                        setShowManagePopup(false)
+                        setSelectedMemberId(null)
+                        setSelectedMemberNick(null)
+                      }}
+                    >
+                      <Users className="w-4 h-4 mr-2" />
+                      {isManager ? "운영자 지정철회" : "운영자 지정"}
+                    </Button>
+                  )
+                })()}
                 <Button
                   variant="outline"
                   className="w-full justify-start text-red-500 hover:text-red-600 hover:bg-red-50 bg-transparent"
                   onClick={() => {
                     if (
                       confirm(
-                        `${selectedMember} 님을 모임방에서 강퇴하시겠습니까?\n\n강퇴된 회원은 장비고 전체 회원으로는 유지되지만, 이 모임방에는 다시 승인을 받아야 가입할 수 있습니다.`
+                        `${selectedMemberNick} 님을 모임방에서 강퇴하시겠습니까?\n\n강퇴된 회원은 장비고 전체 회원으로는 유지되지만, 이 모임방에는 다시 승인을 받아야 가입할 수 있습니다.`
                       )
                     ) {
-                      alert(`${selectedMember} 님이 모임방에서 강퇴되었습니다.`)
+                      removeMember(group.id, selectedMemberId)
+                      alert(`${selectedMemberNick} 님이 모임방에서 강퇴되었습니다.`)
                       setShowManagePopup(false)
-                      setSelectedMember(null)
+                      setSelectedMemberId(null)
+                      setSelectedMemberNick(null)
                     }
                   }}
                 >
