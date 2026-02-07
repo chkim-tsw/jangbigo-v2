@@ -392,8 +392,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <p className="text-sm text-muted-foreground text-center py-4">조정 내역이 없습니다.</p>
             ) : (
               <div className="space-y-2">
-                {groupAdjustments.map((log) => (
-                  <div key={log.id} className="p-3 bg-card rounded-lg border border-border">
+                {groupAdjustments.map((log, idx) => (
+                  <div key={`${log.id}-${idx}`} className="p-3 bg-card rounded-lg border border-border">
                     <div className="flex justify-between items-start">
                       <div>
                         <span className="font-medium">{log.targetNickname}</span>
