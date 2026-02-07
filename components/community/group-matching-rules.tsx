@@ -1,0 +1,469 @@
+"use client"
+
+import React from "react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react"
+import {
+  useGroupStore,
+  type Group,
+  SKY_TONNAGES,
+  LADDER_TONNAGES,
+  SKY_WORK_TIMES,
+  SKY_PRICE_TYPES,
+  LADDER_WORK_TIMES,
+  LADDER_PRICE_TYPES,
+} from "@/lib/group-store"
+
+interface GroupMatchingRulesProps {
+  group: Group
+  onBack: () => void
+}
+
+type SubView = "main" | "admin" | "orderScore" | "acceptDeduction" | "feeTable"
+
+export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
+  const { matchingRules } = useGroupStore()
+  const rule = matchingRules.find((r) => r.groupId === group.id)
+
+  const [subView, setSubView] = React.useState<SubView>("main")
+  const [scoreTableTab, setScoreTableTab] = React.useState<"sky" | "ladder">("sky")
+  const [feeTableSkyTonnage, setFeeTableSkyTonnage] = React.useState(SKY_TONNAGES[0])
+  const [feeTableLadderTonnage, setFeeTableLadderTonnage] = React.useState(LADDER_TONNAGES[0])
+
+  const [adminRules, setAdminRules] = React.useState({
+    managers: ["김철수", "김영희"],
+    useLocation: true,
+    useAttendance: true,
+    attendanceTime: "08:00",
+    joinFee: "100000",
+    useMonthlyFee: true,
+    monthlyFee: "50000",
+    monthlyFeeBank: "국민은행",
+    monthlyFeeAccount: "0000-0000-0000",
+    monthlyFeeHolder: "홍길동",
+    matchingMethod: rule?.matchingMethod || "score",
+    matchingPeriod: rule?.matchingPeriod || "1month",
+    priorityRecoveryDays: String(rule?.priorityRecoveryDays || 3),
+    thisMonthPriority: true,
+    thisMonthPriorityDays: rule?.thisMonthPriority || "5일",
+    matchingTimeNormal: String(rule?.matchingTimeNormal || 3),
+    matchingTimeUrgent: String(rule?.matchingTimeUrgent || 1),
+    allowDesignatedDispatch: rule?.designatedDispatch ?? true,
+    allowMiddlePrice: rule?.middlePriceAllowed ?? true,
+    allowOldPrice: rule?.oldPriceAllowed ?? false,
+    multiVehicleLimit: String(rule?.multiVehicleLimit || 3),
+    multiVehicleScoring: rule?.multiVehicleScoring || "shared",
+    useCashPoint: rule?.useCashPoint ?? true,
+    useEventAlert: rule?.eventAlert ?? true,
+    useExtensionFee: rule?.extensionFee ?? true,
+  })
+
+  // Score table sub-views
+  if (subView === "orderScore" || subView === "acceptDeduction") {
+    const title = subView === "orderScore" ? "발주 획득 점수 설정" : "수주 차감 점수 설정"
+    return (
+      <div className="flex flex-col h-full bg-background">
+        <header className="flex items-center justify-between px-4 py-3 bg-card border-b border-border">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setSubView("admin")} className="text-xl">
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+            <h1 className="font-semibold text-lg">{title}</h1>
+          </div>
+          <Button size="sm" onClick={() => alert("저장되었습니다.")}>
+            저장
+          </Button>
+        </header>
+        <div className="flex border-b border-border bg-card">
+          {(["sky", "ladder"] as const).map((eq) => (
+            <button
+              key={eq}
+              onClick={() => setScoreTableTab(eq)}
+              className={`flex-1 py-3 text-center font-medium border-b-2 ${
+                scoreTableTab === eq ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+              }`}
+            >
+              {eq === "sky" ? "스카이" : "사다리"}
+            </button>
+          ))}
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">
+          {scoreTableTab === "sky" ? (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-amber-100">
+                    <th className="border border-amber-200 p-2 text-sm font-medium">작업시간</th>
+                    {SKY_PRICE_TYPES.map((t) => (
+                      <th key={t} className="border border-amber-200 p-2 text-sm font-medium">{t}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {SKY_WORK_TIMES.map((time) => (
+                    <tr key={time}>
+                      <td className="border border-amber-200 p-2 text-sm font-medium bg-amber-50">{time}</td>
+                      {SKY_PRICE_TYPES.map((t) => (
+                        <td key={t} className="border border-amber-200 p-1">
+                          <Input type="number" className="h-8 text-center text-sm" placeholder="점수" />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-amber-100">
+                    <th className="border border-amber-200 p-2 text-sm font-medium">작업시간</th>
+                    <th className="border border-amber-200 p-2 text-sm font-medium">현장</th>
+                    <th className="border border-amber-200 p-2 text-sm font-medium">이삿짐</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {LADDER_WORK_TIMES.map((time) => (
+                    <tr key={time}>
+                      <td className="border border-amber-200 p-2 text-sm font-medium bg-amber-50">{time}</td>
+                      <td className="border border-amber-200 p-1">
+                        <Input type="number" className="h-8 text-center text-sm" placeholder="점수" />
+                      </td>
+                      <td className="border border-amber-200 p-1">
+                        <Input type="number" className="h-8 text-center text-sm" placeholder="점수" />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // Fee table sub-view
+  if (subView === "feeTable") {
+    return (
+      <div className="flex flex-col h-full bg-background">
+        <header className="flex items-center justify-between px-4 py-3 bg-card border-b border-border">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setSubView("admin")} className="text-xl">
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+            <h1 className="font-semibold text-lg">수주 수수료 설정</h1>
+          </div>
+          <Button size="sm" onClick={() => alert("저장되었습니다.")}>
+            저장
+          </Button>
+        </header>
+        <div className="flex border-b border-border bg-card">
+          {(["sky", "ladder"] as const).map((eq) => (
+            <button
+              key={eq}
+              onClick={() => setScoreTableTab(eq)}
+              className={`flex-1 py-3 text-center font-medium border-b-2 ${
+                scoreTableTab === eq ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+              }`}
+            >
+              {eq === "sky" ? "스카이" : "사다리"}
+            </button>
+          ))}
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">
+          {scoreTableTab === "sky" ? (
+            <div>
+              <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
+                {SKY_TONNAGES.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setFeeTableSkyTonnage(t)}
+                    className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
+                      feeTableSkyTonnage === t
+                        ? "bg-blue-100 text-blue-600 border border-blue-300"
+                        : "bg-muted text-muted-foreground border border-border"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-amber-100">
+                      <th rowSpan={2} className="border border-amber-200 p-2 font-medium">작업시간</th>
+                      {SKY_PRICE_TYPES.map((t) => (
+                        <th key={t} colSpan={2} className="border border-amber-200 p-2 font-medium">{t}</th>
+                      ))}
+                    </tr>
+                    <tr className="bg-amber-100">
+                      {SKY_PRICE_TYPES.map((t) => (
+                        <React.Fragment key={t}>
+                          <th className="border border-amber-200 p-1 font-medium">%</th>
+                          <th className="border border-amber-200 p-1 font-medium">금액(원)</th>
+                        </React.Fragment>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {SKY_WORK_TIMES.map((time) => (
+                      <tr key={time}>
+                        <td className="border border-amber-200 p-2 font-medium bg-amber-50 whitespace-nowrap">{time}</td>
+                        {SKY_PRICE_TYPES.map((t) => (
+                          <React.Fragment key={t}>
+                            <td className="border border-amber-200 p-0.5">
+                              <Input type="number" className="h-7 text-center text-xs w-14" placeholder="%" />
+                            </td>
+                            <td className="border border-amber-200 p-0.5">
+                              <Input type="number" className="h-7 text-center text-xs w-16" placeholder="금액" />
+                            </td>
+                          </React.Fragment>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
+                {LADDER_TONNAGES.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setFeeTableLadderTonnage(t)}
+                    className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
+                      feeTableLadderTonnage === t
+                        ? "bg-blue-100 text-blue-600 border border-blue-300"
+                        : "bg-muted text-muted-foreground border border-border"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-amber-100">
+                      <th rowSpan={2} className="border border-amber-200 p-2 font-medium">작업시간</th>
+                      {LADDER_PRICE_TYPES.map((t) => (
+                        <th key={t} colSpan={2} className="border border-amber-200 p-2 font-medium">{t}</th>
+                      ))}
+                    </tr>
+                    <tr className="bg-amber-100">
+                      {LADDER_PRICE_TYPES.map((t) => (
+                        <React.Fragment key={t}>
+                          <th className="border border-amber-200 p-1 font-medium">%</th>
+                          <th className="border border-amber-200 p-1 font-medium">금액(원)</th>
+                        </React.Fragment>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {LADDER_WORK_TIMES.map((time) => (
+                      <tr key={time}>
+                        <td className="border border-amber-200 p-2 font-medium bg-amber-50 whitespace-nowrap">{time}</td>
+                        {LADDER_PRICE_TYPES.map((t) => (
+                          <React.Fragment key={t}>
+                            <td className="border border-amber-200 p-0.5">
+                              <Input type="number" className="h-7 text-center text-xs w-14" placeholder="%" />
+                            </td>
+                            <td className="border border-amber-200 p-0.5">
+                              <Input type="number" className="h-7 text-center text-xs w-16" placeholder="금액" />
+                            </td>
+                          </React.Fragment>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // Admin settings sub-view
+  if (subView === "admin") {
+    return (
+      <div className="flex flex-col h-full bg-background">
+        <header className="flex items-center gap-3 px-4 py-3 bg-card border-b border-border">
+          <button onClick={() => setSubView("main")} className="text-xl">
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <h1 className="font-semibold text-lg">관리자 설정</h1>
+        </header>
+        <div className="flex-1 overflow-y-auto p-4 pb-24 space-y-6">
+          {/* 점수 도표 */}
+          <div className="space-y-3">
+            <h3 className="font-semibold text-base">점수 도표</h3>
+            {([
+              { label: "발주 획득 점수 설정", view: "orderScore" as SubView },
+              { label: "수주 차감 점수 설정", view: "acceptDeduction" as SubView },
+              { label: "수주 수수료 설정", view: "feeTable" as SubView },
+            ]).map((item) => (
+              <button
+                key={item.label}
+                onClick={() => setSubView(item.view)}
+                className="w-full flex items-center justify-between p-4 bg-card border border-border rounded-lg"
+              >
+                <span className="font-medium">{item.label}</span>
+                <ChevronRight className="w-5 h-5 text-muted-foreground" />
+              </button>
+            ))}
+          </div>
+
+          {/* 매칭 설정 */}
+          <div className="space-y-4">
+            <h3 className="font-semibold text-base">매칭 설정</h3>
+
+            <div className="flex items-center justify-between py-3 border-b border-border">
+              <span>매칭방식</span>
+              <div className="flex gap-2">
+                {(["score", "random", "designated"] as const).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setAdminRules({ ...adminRules, matchingMethod: m })}
+                    className={`px-3 py-1 rounded text-sm ${
+                      adminRules.matchingMethod === m ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {m === "score" ? "발주점수" : m === "random" ? "랜덤" : "지명배차"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between py-3 border-b border-border">
+              <span>매칭기간</span>
+              <div className="flex gap-2">
+                {(["1month", "3month"] as const).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setAdminRules({ ...adminRules, matchingPeriod: p })}
+                    className={`px-3 py-1 rounded text-sm ${
+                      adminRules.matchingPeriod === p ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {p === "1month" ? "1개월" : "3개월"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between py-3 border-b border-border">
+              <span>매칭시간(일반)</span>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  className="w-16 h-8 text-center text-sm"
+                  value={adminRules.matchingTimeNormal}
+                  onChange={(e) => setAdminRules({ ...adminRules, matchingTimeNormal: e.target.value })}
+                />
+                <span className="text-sm text-muted-foreground">분</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between py-3 border-b border-border">
+              <span>매칭시간(긴급)</span>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  className="w-16 h-8 text-center text-sm"
+                  value={adminRules.matchingTimeUrgent}
+                  onChange={(e) => setAdminRules({ ...adminRules, matchingTimeUrgent: e.target.value })}
+                />
+                <span className="text-sm text-muted-foreground">분</span>
+              </div>
+            </div>
+
+            {([
+              { label: "지명배차 허용", key: "allowDesignatedDispatch" },
+              { label: "중단가 허용", key: "allowMiddlePrice" },
+              { label: "구단가 허용", key: "allowOldPrice" },
+              { label: "캐시포인트 사용", key: "useCashPoint" },
+              { label: "이벤트알림 사용", key: "useEventAlert" },
+              { label: "연장비 사용", key: "useExtensionFee" },
+            ] as const).map((item) => (
+              <div key={item.key} className="flex items-center justify-between py-3 border-b border-border">
+                <span>{item.label}</span>
+                <Switch
+                  checked={adminRules[item.key] as boolean}
+                  onCheckedChange={(checked) => setAdminRules({ ...adminRules, [item.key]: checked })}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="shrink-0 p-4 border-t border-border bg-card">
+          <Button
+            className="w-full h-12 text-base font-semibold"
+            onClick={() => {
+              alert("관리자 설정이 저장되었습니다.")
+              setSubView("main")
+            }}
+          >
+            저장하기
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  // Main matching rules view
+  return (
+    <div className="flex flex-col h-full bg-background">
+      <header className="flex items-center justify-between px-4 py-3 bg-card border-b border-border">
+        <div className="flex items-center gap-3">
+          <button onClick={onBack} className="text-xl">
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <h1 className="font-semibold text-lg">매칭 규칙</h1>
+        </div>
+        <Button variant="outline" size="sm" className="bg-transparent" onClick={() => setSubView("admin")}>
+          <Settings className="w-4 h-4 mr-1" />
+          관리자 설정
+        </Button>
+      </header>
+
+      <div className="flex-1 overflow-y-auto p-4 pb-24 space-y-4">
+        {rule ? (
+          <div className="space-y-3">
+            {([
+              { label: "매칭방식", value: rule.matchingMethod === "score" ? "발주점수" : rule.matchingMethod === "random" ? "랜덤" : "지명배차" },
+              { label: "매칭기간", value: rule.matchingPeriod === "1month" ? "1개월" : "3개월" },
+              { label: "우선복구 일수", value: `${rule.priorityRecoveryDays}일` },
+              { label: "전월우선", value: rule.lastMonthPriority },
+              { label: "금월우선", value: rule.thisMonthPriority },
+              { label: "매칭시간(일반)", value: `${rule.matchingTimeNormal}분` },
+              { label: "매칭시간(긴급)", value: `${rule.matchingTimeUrgent}분` },
+              { label: "지명배차", value: rule.designatedDispatch ? "허용" : "비허용" },
+              { label: "중단가", value: rule.middlePriceAllowed ? "허용" : "비허용" },
+              { label: "구단가", value: rule.oldPriceAllowed ? "허용" : "비허용" },
+              { label: "복수차량 제한", value: `${rule.multiVehicleLimit}대` },
+              { label: "복수차량 점수", value: rule.multiVehicleScoring === "shared" ? "공통적립" : "개별적립" },
+              { label: "캐시포인트", value: rule.useCashPoint ? "사용" : "미사용" },
+              { label: "이벤트알림", value: rule.eventAlert ? "사용" : "미사용" },
+              { label: "연장비", value: rule.extensionFee ? "사용" : "미사용" },
+            ]).map((item) => (
+              <div key={item.label} className="flex justify-between py-3 border-b border-border">
+                <span className="text-muted-foreground">{item.label}</span>
+                <span className="font-medium">{item.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center text-muted-foreground p-8">매칭 규칙이 설정되지 않았습니다.</div>
+        )}
+      </div>
+    </div>
+  )
+}

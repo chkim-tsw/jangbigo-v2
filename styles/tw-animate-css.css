@@ -1,0 +1,10 @@
+/* Local shim to replace broken tw-animate-css package */
+/* This prevents the @utility play-state empty error */
+
+@utility play-state-running {
+  animation-play-state: running;
+}
+
+@utility play-state-paused {
+  animation-play-state: paused;
+}
