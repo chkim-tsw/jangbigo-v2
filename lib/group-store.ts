@@ -120,16 +120,16 @@ export interface GroupMatchingRule {
 
 export interface GroupRankingEntry {
   memberId: string
+  groupId: string
   nickname: string
-  equipment: "sky" | "ladder"
+  equipment: string
   tonnage: string
-  vehicleNumber: string
-  lastMonthOrders: number
-  lastMonthReceived: number
-  activityScore: number
-  adjustmentScore: number
-  totalScore: number
-  rank: number
+  joinScore: number        // 가입 점수 (최초 20점)
+  lastMonthOrders: number  // 지난달 발주 건수
+  lastMonthReceived: number // 지난달 수주 건수
+  activityScore: number    // 활동 점수
+  adjustmentScore: number  // 조정 점수
+  month: string            // "2026-01" 형태 (해당 월)
   isMe: boolean
 }
 
@@ -301,8 +301,60 @@ const initialPublicGroups: Group[] = [seedTestGroup]
 const initialAnnouncements: GroupAnnouncement[] = []
 
 const initialMatchingRules: GroupMatchingRule[] = []
-const initialSkyRankings: GroupRankingEntry[] = []
-const initialLadderRankings: GroupRankingEntry[] = []
+// 시드 순위 데이터 - 모든 회원에 가입점수 20점 + 랜덤 점수
+function generateSeedRankings(): GroupRankingEntry[] {
+  const members = [
+    { id: "user-s01", nick: "하늘왕", eq: "스카이", ton: "1톤" },
+    { id: "user-s02", nick: "스카이킹", eq: "스카이", ton: "1톤" },
+    { id: "user-s03", nick: "번개호", eq: "스카이", ton: "2.5톤" },
+    { id: "user-s04", nick: "독수리", eq: "스카이", ton: "2.5톤" },
+    { id: "user-s05", nick: "철벽", eq: "스카이", ton: "3.5톤" },
+    { id: "user-s06", nick: "맹호", eq: "스카이", ton: "3.5톤" },
+    { id: "user-s07", nick: "거인", eq: "스카이", ton: "3.5톤" },
+    { id: "user-s08", nick: "천둥", eq: "스카이", ton: "5톤" },
+    { id: "user-s09", nick: "불꽃", eq: "스카이", ton: "5톤" },
+    { id: "user-s10", nick: "태풍", eq: "스카이", ton: "5톤" },
+    { id: "user-s11", nick: "사자", eq: "스카이", ton: "18톤" },
+    { id: "user-s12", nick: "용기사", eq: "스카이", ton: "18톤" },
+    { id: "user-s13", nick: "대포", eq: "스카이", ton: "19톤" },
+    { id: "user-s14", nick: "바위", eq: "스카이", ton: "19톤" },
+    { id: "user-s15", nick: "꺾이지않는마음", eq: "스카이", ton: "굴절" },
+    { id: "user-s16", nick: "연습", eq: "스카이", ton: "굴절" },
+    { id: "user-s17", nick: "배차장관리자", eq: "스카이", ton: "1톤" },
+    { id: "user-s18", nick: "사다리왕", eq: "사다리", ton: "2.5톤" },
+    { id: "user-s19", nick: "황소", eq: "스카이", ton: "5톤" },
+    { id: "user-s20", nick: "폭풍", eq: "스카이", ton: "3.5톤" },
+  ]
+  // seeded pseudo-random (deterministic)
+  const seed = [7,3,12,5,9,2,15,8,1,11,6,14,4,10,13,16,0,17,19,18]
+  const months = ["2025-12", "2026-01"]
+  const entries: GroupRankingEntry[] = []
+  for (const month of months) {
+    members.forEach((m, i) => {
+      const s = seed[i]
+      const orders = month === "2025-12" ? (s * 3 + 2) % 20 : (s * 2 + 5) % 18
+      const received = month === "2025-12" ? (s * 2 + 1) % 15 : (s * 3 + 2) % 14
+      const activity = month === "2025-12" ? (s * 4 + 3) % 25 : (s * 5 + 1) % 30
+      const adj = i % 7 === 0 ? (month === "2025-12" ? 5 : -3) : 0
+      entries.push({
+        memberId: m.id,
+        groupId: SEED_GROUP_ID,
+        nickname: m.nick,
+        equipment: m.eq,
+        tonnage: m.ton,
+        joinScore: 20,
+        lastMonthOrders: orders,
+        lastMonthReceived: received,
+        activityScore: activity,
+        adjustmentScore: adj,
+        month,
+        isMe: m.id === "user-s01",
+      })
+    })
+  }
+  return entries
+}
+const initialRankings: GroupRankingEntry[] = generateSeedRankings()
 const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = [
   { memberId: "user-s01", nickname: "하늘왕", role: "leader", attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강남", phone: "010-1234-0001", account: "국민 123-456-0001" },
   { memberId: "user-s02", nickname: "스카이킹", role: "manager", attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
@@ -347,7 +399,7 @@ const initialLocations: GroupMemberLocation[] = [
   { id: "loc-s09", groupId: SEED_GROUP_ID, memberId: "user-s09", nickname: "불꽃", avatar: "불", latitude: 37.5036, longitude: 126.7660, isSharing: true, lastUpdatedAt: new Date().toISOString() },
   { id: "loc-s10", groupId: SEED_GROUP_ID, memberId: "user-s10", nickname: "태풍", avatar: "태", latitude: 37.4784, longitude: 126.8642, isSharing: true, lastUpdatedAt: new Date().toISOString() },
   { id: "loc-s11", groupId: SEED_GROUP_ID, memberId: "user-s11", nickname: "사자", avatar: "사", latitude: 37.5264, longitude: 126.8963, isSharing: true, lastUpdatedAt: new Date().toISOString() },
-  { id: "loc-s12", groupId: SEED_GROUP_ID, memberId: "user-s12", nickname: "용기사", avatar: "용", latitude: 37.1994, longitude: 127.0748, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s12", groupId: SEED_GROUP_ID, memberId: "user-s12", nickname: "용기사", avatar: "���", latitude: 37.1994, longitude: 127.0748, isSharing: true, lastUpdatedAt: new Date().toISOString() },
   { id: "loc-s13", groupId: SEED_GROUP_ID, memberId: "user-s13", nickname: "대포", avatar: "대", latitude: 37.3411, longitude: 127.0776, isSharing: true, lastUpdatedAt: new Date().toISOString() },
   { id: "loc-s14", groupId: SEED_GROUP_ID, memberId: "user-s14", nickname: "바위", avatar: "바", latitude: 37.4563, longitude: 126.7052, isSharing: true, lastUpdatedAt: new Date().toISOString() },
   { id: "loc-s15", groupId: SEED_GROUP_ID, memberId: "user-s15", nickname: "꺾이지않는마음", avatar: "꺾", latitude: 37.5614, longitude: 127.0368, isSharing: true, lastUpdatedAt: new Date().toISOString() },
@@ -368,8 +420,7 @@ interface GroupStore {
   publicGroups: Group[]
   announcements: GroupAnnouncement[]
   matchingRules: GroupMatchingRule[]
-  skyRankings: GroupRankingEntry[]
-  ladderRankings: GroupRankingEntry[]
+  rankings: GroupRankingEntry[]
   skyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[]
   ladderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[]
   scoreAdjustments: GroupScoreAdjustment[]
@@ -411,7 +462,7 @@ interface GroupStore {
 
   // 순위/점수
   addScoreAdjustment: (data: Omit<GroupScoreAdjustment, "id" | "createdAt">) => void
-  getRankingsByGroup: (groupId: string, equipment: "sky" | "ladder") => GroupRankingEntry[]
+  getRankingsByGroup: (groupId: string, month: string) => GroupRankingEntry[]
 
   // 매칭규칙
   updateMatchingRule: (groupId: string, data: Partial<GroupMatchingRule>) => void
@@ -437,8 +488,7 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   publicGroups: initialPublicGroups,
   announcements: initialAnnouncements,
   matchingRules: initialMatchingRules,
-  skyRankings: initialSkyRankings,
-  ladderRankings: initialLadderRankings,
+  rankings: initialRankings,
   skyMembers: initialSkyMembers,
   ladderMembers: initialLadderMembers,
   scoreAdjustments: initialScoreAdjustments,
@@ -619,9 +669,9 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
     }))
   },
 
-  getRankingsByGroup: (groupId, equipment) => {
-    const state = get()
-    return equipment === "sky" ? state.skyRankings : state.ladderRankings
+  getRankingsByGroup: (groupId, month) => {
+  const state = get()
+  return state.rankings.filter((r) => r.groupId === groupId && r.month === month)
   },
 
   updateMatchingRule: (groupId, data) => {
@@ -729,12 +779,10 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 }), {
   name: "group-store",
-  version: 5,
+  version: 6,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    // version < 5: 시드 데이터 전체 재주입 (위치 전원 ON, 좌표 서울경기)
-    if (version < 5) {
-      // 시드 그룹 주입/갱신
+    if (version < 6) {
       const myGroups = Array.isArray(state.myGroups) ? (state.myGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       const publicGroups = Array.isArray(state.publicGroups) ? (state.publicGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       state.myGroups = [seedTestGroup, ...myGroups]
@@ -742,6 +790,10 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
       state.skyMembers = initialSkyMembers
       state.ladderMembers = initialLadderMembers
       state.locations = initialLocations
+      state.rankings = initialRankings
+      // 이전 skyRankings/ladderRankings 제거
+      delete state.skyRankings
+      delete state.ladderRankings
     }
     return state as GroupStore
   },

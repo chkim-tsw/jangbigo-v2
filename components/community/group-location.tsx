@@ -163,14 +163,6 @@ export function GroupLocation({ group, onBack, globalLocationEnabled, locationEn
     : []
   const allSharingMembers = locationSharingOn ? [...groupLocations, ...seedLocations] : []
 
-  console.log("[v0] GroupLocation debug:", {
-    groupId: group.id,
-    locationSharingOn,
-    totalLocations: locations.length,
-    groupLocations: groupLocations.length,
-    seedLocations: seedLocations.length,
-    allSharingMembers: allSharingMembers.length,
-  })
 
   return (
     <div className="flex flex-col h-full bg-background">
