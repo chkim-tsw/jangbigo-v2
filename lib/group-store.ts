@@ -115,7 +115,7 @@ export interface GroupMatchingRule {
   extensionFee: boolean
   orderScoreTable: Record<string, Record<string, Record<string, number>>>
   acceptDeductionTable: Record<string, Record<string, Record<string, number>>>
-  feeTable: Record<string, { type: "percent" | "fixed"; value: number }>
+  feeTable: Record<string, string>
 }
 
 export interface GroupRankingEntry {
@@ -308,7 +308,7 @@ const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLo
   { memberId: "user-s02", nickname: "스카이킹", role: "manager", attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
   { memberId: "user-s03", nickname: "번개호", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "2.5톤", garage: "경기 성남", phone: "010-1234-0003", account: "우리 123-456-0003" },
   { memberId: "user-s04", nickname: "독수리", role: "member", attendanceStatus: "afternoon", equipment: "스카이", tonnage: "2.5톤", garage: "경기 수원", phone: "010-1234-0004", account: "하나 123-456-0004" },
-  { memberId: "user-s05", nickname: "철벽", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 �������포", phone: "010-1234-0005", account: "국민 123-456-0005" },
+  { memberId: "user-s05", nickname: "철벽", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 ��������포", phone: "010-1234-0005", account: "국민 123-456-0005" },
   { memberId: "user-s06", nickname: "맹호", role: "manager", attendanceStatus: "full_day", equipment: "스카이", tonnage: "3.5톤", garage: "인천 남동", phone: "010-1234-0006", account: "신한 123-456-0006" },
   { memberId: "user-s07", nickname: "거인", role: "member", attendanceStatus: "morning_standby", equipment: "스카이", tonnage: "3.5톤", garage: "경기 안양", phone: "010-1234-0007", account: "우리 123-456-0007" },
   { memberId: "user-s08", nickname: "천둥", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 구로", phone: "010-1234-0008", account: "하나 123-456-0008" },
