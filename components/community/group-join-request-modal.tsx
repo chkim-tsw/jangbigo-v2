@@ -40,30 +40,33 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
   const mySkyVehicles = myVehicles.filter((v) => getEquipmentTypeKey(v) === "sky")
   const myLadderVehicles = myVehicles.filter((v) => getEquipmentTypeKey(v) === "ladder")
 
-  // 선택된 차량 ID 세트 (복수 선택)
-  const [selectedVehicleIds, setSelectedVehicleIds] = React.useState<Set<string>>(() => {
-    const initial = new Set<string>()
-    // 매칭되는 첫 번째 차량 자동 선택
-    if (groupRunsSky && mySkyVehicles.length > 0) initial.add(mySkyVehicles[0].id)
-    if (groupRunsLadder && myLadderVehicles.length > 0) initial.add(myLadderVehicles[0].id)
-    return initial
-  })
+  // 장비 타입별 대표 차량 1대씩 선택 (라디오 방식)
+  const [selectedSkyVehicleId, setSelectedSkyVehicleId] = React.useState<string | null>(() =>
+    groupRunsSky && mySkyVehicles.length > 0 ? mySkyVehicles[0].id : null
+  )
+  const [selectedLadderVehicleId, setSelectedLadderVehicleId] = React.useState<string | null>(() =>
+    groupRunsLadder && myLadderVehicles.length > 0 ? myLadderVehicles[0].id : null
+  )
+
+  // 선택된 차량 ID를 Set으로 변환 (기존 로직 호환)
+  const selectedVehicleIds = React.useMemo(() => {
+    const s = new Set<string>()
+    if (selectedSkyVehicleId) s.add(selectedSkyVehicleId)
+    if (selectedLadderVehicleId) s.add(selectedLadderVehicleId)
+    return s
+  }, [selectedSkyVehicleId, selectedLadderVehicleId])
 
   // 수동 입력 (차량이 없는 장비 타입용)
   const [manualSkyTonnage, setManualSkyTonnage] = React.useState("")
   const [manualLadderTonnage, setManualLadderTonnage] = React.useState("")
   const [message, setMessage] = React.useState("")
 
-  const toggleVehicle = (vehicleId: string) => {
-    setSelectedVehicleIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(vehicleId)) {
-        next.delete(vehicleId)
-      } else {
-        next.add(vehicleId)
-      }
-      return next
-    })
+  const selectVehicle = (vehicleId: string, equipmentType: "sky" | "ladder") => {
+    if (equipmentType === "sky") {
+      setSelectedSkyVehicleId((prev) => (prev === vehicleId ? null : vehicleId))
+    } else {
+      setSelectedLadderVehicleId((prev) => (prev === vehicleId ? null : vehicleId))
+    }
   }
 
   // 스카이 쪽 유효 여부
@@ -134,21 +137,28 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
     group.equipment === "sky" ? "스카이" : group.equipment === "ladder" ? "사다리" : "스카이 & 사다리"
 
   const renderVehicleCard = (v: Vehicle) => {
-    const isSelected = selectedVehicleIds.has(v.id)
+    const eqType = getEquipmentTypeKey(v)
+    const isSelected = eqType === "sky" ? selectedSkyVehicleId === v.id : selectedLadderVehicleId === v.id
     return (
       <button
         key={v.id}
-        onClick={() => toggleVehicle(v.id)}
+        onClick={() => selectVehicle(v.id, eqType)}
         className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors ${
           isSelected
             ? "border-primary bg-primary/5"
             : "border-border bg-card"
         }`}
       >
-        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+        {/* 라디오 스타일 인디케이터 */}
+        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+          isSelected ? "border-primary" : "border-muted-foreground/40"
+        }`}>
+          {isSelected && <div className="w-2.5 h-2.5 rounded-full bg-primary" />}
+        </div>
+        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
           isSelected ? "bg-primary text-primary-foreground" : "bg-muted"
         }`}>
-          {isSelected ? <Check className="w-5 h-5" /> : <Truck className="w-5 h-5 text-muted-foreground" />}
+          <Truck className="w-4 h-4" />
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-medium text-sm">{v.plateNumber}</p>
@@ -245,14 +255,14 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
             </div>
 
             <p className="text-xs text-muted-foreground">
-              * 최소 1개 이상의 장비를 선택하거나 입력해야 합니다.
+              * 장비별 대표 차량 1대를 선택합니다. 최소 1개 이상 선택해야 합니다.
             </p>
           </div>
         ) : (
           /* 단일 장비 타입 모임방 */
           <div className="space-y-3 mb-4">
             <label className="text-sm font-medium block">
-              가입할 차량 선택 <span className="text-destructive">*</span>
+              대표 차량 선택 <span className="text-destructive">*</span>
             </label>
             {(() => {
               const relevantVehicles = groupRunsSky ? mySkyVehicles : myLadderVehicles
