@@ -212,8 +212,9 @@ export const SKY_PRICE_TYPES = ["신단가", "중단가", "구단가"]
 export const LADDER_WORK_TIMES = ["기본~하루", "월대"]
 export const LADDER_PRICE_TYPES = ["현장", "사다리"]
 
-export const SKY_MEMBER_TONNAGES = ["스카이전체", "1톤", "2톤", "3.5톤", "5톤이상", "굴절"]
-export const LADDER_MEMBER_TONNAGES = ["사다리전체", "1톤", "2.5톤", "3.5톤이상"]
+// 발주 장비기종 1차 카테고리와 매핑
+export const SKY_MEMBER_TONNAGES = ["스카이전체", "1톤", "2.5톤", "3.5톤", "5톤", "18톤", "19톤", "굴절"]
+export const LADDER_MEMBER_TONNAGES = ["사다리전체", "1톤", "1.4톤", "2.5톤", "3.5톤", "4.5톤", "5톤"]
 
 // ==================== 기본 로고 ====================
 
