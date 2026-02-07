@@ -36,8 +36,44 @@ interface VehicleStore {
   getVehicleById: (vehicleId: string) => Vehicle | undefined
 }
 
+// 김철형(user-001)의 시드 차량 데이터
+const seedVehicles: Vehicle[] = [
+  {
+    id: "veh-seed-001",
+    ownerId: "user-001",
+    plateNumber: "서울78라1234",
+    verified: true,
+    equipmentType: "고소작업차",
+    tonnage: "1톤",
+    maxBoomLength: "27m",
+    skyType: "직진",
+    manufacturer: "한국특장",
+    garage: "서울 강남",
+    year: 2021,
+    options: [],
+    photos: [],
+    createdAt: "2024-06-20T09:00:00.000Z",
+  },
+  {
+    id: "veh-seed-002",
+    ownerId: "user-001",
+    plateNumber: "서울90마5678",
+    verified: true,
+    equipmentType: "고소작업차",
+    tonnage: "2톤",
+    maxBoomLength: "35m",
+    skyType: "굴절",
+    manufacturer: "진성특장",
+    garage: "서울 강남",
+    year: 2023,
+    options: [],
+    photos: [],
+    createdAt: "2024-09-15T10:00:00.000Z",
+  },
+]
+
 export const useVehicleStore = create<VehicleStore>()(persist((set, get) => ({
-  vehicles: [],
+  vehicles: seedVehicles,
 
   addVehicle: (vehicleData) => {
     const id = `veh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
@@ -76,6 +112,14 @@ export const useVehicleStore = create<VehicleStore>()(persist((set, get) => ({
 }),
 {
   name: "vehicle-store",
-  version: 1,
+  version: 2,
+  migrate: (persistedState: unknown, version: number) => {
+    const state = persistedState as Record<string, unknown>
+    if (version < 2) {
+      // v2: 시드 차량 데이터 추가 (김철형 user-001)
+      state.vehicles = seedVehicles
+    }
+    return state
+  },
 },
 ))
