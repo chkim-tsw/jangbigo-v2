@@ -13,6 +13,7 @@ import { showLoadingFor } from "@/lib/loading-store"
 import { useAuthStore } from "@/lib/auth-store"
 import { useOrderStore } from "@/lib/order-store"
 import { useCashStore } from "@/lib/cash-store"
+import { useGpsTracker } from "@/hooks/use-gps-tracker"
 
 type TabType = "home" | "schedule" | "order" | "community" | "profile"
 
@@ -86,6 +87,9 @@ function LeaveConfirmModal({
 }
 
 export default function App() {
+  // 백그라운드 GPS 트래킹 (앱 시작 시 위치 조회 & 저장)
+  useGpsTracker()
+
   const [activeTab, setActiveTab] = useState<TabType>("home")
   const [resetKey, setResetKey] = useState(0)
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false)

@@ -1,9 +1,9 @@
 "use client"
 
-import React from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import { ChevronLeft } from "lucide-react"
-import { useGroupStore, type Group } from "@/lib/group-store"
+import { useGroupStore, type Group, type GroupMemberLocation } from "@/lib/group-store"
 
 interface GroupLocationProps {
   group: Group
@@ -13,73 +13,171 @@ interface GroupLocationProps {
   setLocationEnabled: (val: Record<string, boolean>) => void
 }
 
+// 서울/경기 중심 좌표
+const SEOUL_CENTER: [number, number] = [37.50, 126.98]
+
+function MemberMapView({ members, groupName }: { members: GroupMemberLocation[]; groupName: string }) {
+  const mapRef = useRef<HTMLDivElement>(null)
+  const mapInstanceRef = useRef<L.Map | null>(null)
+  const markersRef = useRef<L.Marker[]>([])
+  const [leafletReady, setLeafletReady] = useState(false)
+
+  // Leaflet 로드
+  useEffect(() => {
+    // CSS
+    if (!document.querySelector('link[href*="leaflet"]')) {
+      const link = document.createElement("link")
+      link.rel = "stylesheet"
+      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      document.head.appendChild(link)
+    }
+
+    // JS
+    if ((window as unknown as Record<string, unknown>).L) {
+      setLeafletReady(true)
+      return
+    }
+
+    if (document.querySelector('script[src*="leaflet"]')) {
+      const interval = setInterval(() => {
+        if ((window as unknown as Record<string, unknown>).L) {
+          clearInterval(interval)
+          setLeafletReady(true)
+        }
+      }, 50)
+      return () => clearInterval(interval)
+    }
+
+    const script = document.createElement("script")
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    script.onload = () => setLeafletReady(true)
+    document.head.appendChild(script)
+  }, [])
+
+  // 지도 초기화 (한 번만)
+  useEffect(() => {
+    if (!leafletReady || !mapRef.current || mapInstanceRef.current) return
+
+    const L = (window as unknown as { L: typeof import("leaflet") }).L
+
+    const map = L.map(mapRef.current, {
+      center: SEOUL_CENTER,
+      zoom: 10,
+      minZoom: 7,
+      maxZoom: 18,
+      dragging: true,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      boxZoom: true,
+      zoomControl: true,
+    })
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map)
+
+    mapInstanceRef.current = map
+
+    // 리사이즈 대응
+    setTimeout(() => map.invalidateSize(), 100)
+
+    return () => {
+      map.remove()
+      mapInstanceRef.current = null
+    }
+  }, [leafletReady])
+
+  // 마커 업데이트 (멤버 변경 시)
+  useEffect(() => {
+    if (!leafletReady || !mapInstanceRef.current) return
+
+    const L = (window as unknown as { L: typeof import("leaflet") }).L
+    const map = mapInstanceRef.current
+
+    // 기존 마커 제거
+    markersRef.current.forEach((m) => m.remove())
+    markersRef.current = []
+
+    if (members.length === 0) {
+      map.setView(SEOUL_CENTER, 10)
+      return
+    }
+
+    // 마커 추가
+    const bounds = L.latLngBounds([])
+
+    members.forEach((member) => {
+      const icon = L.divIcon({
+        className: "",
+        html: `<div style="
+          display:flex; flex-direction:column; align-items:center;
+        ">
+          <div style="
+            width:32px; height:32px; border-radius:50%;
+            background:#2563eb; border:2px solid white;
+            box-shadow:0 2px 6px rgba(0,0,0,0.3);
+            display:flex; align-items:center; justify-content:center;
+            color:white; font-weight:bold; font-size:13px;
+          ">${member.avatar}</div>
+          <div style="
+            margin-top:2px; background:rgba(0,0,0,0.7); color:white;
+            padding:1px 5px; border-radius:3px; font-size:10px;
+            white-space:nowrap; max-width:80px; overflow:hidden; text-overflow:ellipsis;
+          ">${member.nickname}</div>
+        </div>`,
+        iconSize: [32, 50],
+        iconAnchor: [16, 32],
+      })
+
+      const marker = L.marker([member.latitude, member.longitude], { icon })
+        .addTo(map)
+        .bindPopup(`
+          <div style="text-align:center; min-width:100px;">
+            <strong>${member.nickname}</strong><br/>
+            <span style="font-size:11px;color:#666;">
+              ${new Date(member.lastUpdatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 업데이트
+            </span>
+          </div>
+        `)
+
+      markersRef.current.push(marker)
+      bounds.extend([member.latitude, member.longitude])
+    })
+
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 })
+  }, [leafletReady, members])
+
+  return <div ref={mapRef} className="w-full h-full" style={{ zIndex: 0 }} />
+}
+
 export function GroupLocation({ group, onBack, globalLocationEnabled, locationEnabled, setLocationEnabled }: GroupLocationProps) {
   const { locations } = useGroupStore()
+  const [locationSharingOn, setLocationSharingOn] = useState(true)
 
-  const isLocationEnabled = globalLocationEnabled && (locationEnabled[group.id] || false)
-  const sharingMembers = isLocationEnabled ? locations.filter((m) => m.groupId === group.id && m.isSharing) : []
+  // 해당 그룹의 위치 데이터 조회 (그룹 ID 매칭 + 전체 시드 데이터 포함)
+  const groupLocations = locations.filter((m) => m.groupId === group.id && m.isSharing)
+  // 시드 그룹 위치는 항상 포함 (기존 그룹과 시드 그룹 모두 지원)
+  const seedLocations = group.id !== "group-seed-test1"
+    ? locations.filter((m) => m.groupId === "group-seed-test1" && m.isSharing)
+    : []
+  const allSharingMembers = locationSharingOn ? [...groupLocations, ...seedLocations] : []
+
 
   return (
     <div className="flex flex-col h-full bg-background">
-      <header className="flex items-center px-4 py-3 bg-card border-b border-border">
-        <div className="flex items-center gap-3">
-          <button onClick={onBack} className="text-xl">
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-          <h1 className="font-semibold text-lg">{group.name} 회원 위치</h1>
-        </div>
+      <header className="flex items-center gap-3 px-4 py-3 bg-card border-b border-border">
+        <button onClick={onBack}>
+          <ChevronLeft className="w-6 h-6" />
+        </button>
+        <h1 className="font-semibold text-lg">{group.name} 회원 위치</h1>
       </header>
 
       {/* Map area */}
       <div className="flex-1 relative bg-muted">
-        <iframe
-          src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d25299.82451892!2d127.08!3d37.4!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMzfCsDI0JzAwLjAiTiAxMjfCsDA0JzQ4LjAiRQ!5e0!3m2!1sko!2skr!4v1"
-          width="100%"
-          height="100%"
-          style={{ border: 0 }}
-          allowFullScreen
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-          title="회원 위치 지도"
-        />
+        <MemberMapView members={allSharingMembers} groupName={group.name} />
 
-        {!isLocationEnabled && (
-          <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-            <div className="bg-card p-4 rounded-lg text-center shadow-lg">
-              <p className="font-medium mb-2">위치 공유가 비활성화되어 있습니다</p>
-              <p className="text-sm text-muted-foreground">
-                {"모임방 설정 > 위치 설정에서"}
-                <br />
-                전체 위치 설정과 해당 카페의
-                <br />
-                위치 공유를 활성화해주세요.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {isLocationEnabled && (
-          <div className="absolute inset-0 pointer-events-none">
-            {sharingMembers.map((member, idx) => (
-              <div
-                key={member.id}
-                className="absolute pointer-events-auto"
-                style={{ left: `${20 + idx * 15}%`, top: `${30 + idx * 10}%` }}
-              >
-                <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-primary border-2 border-white shadow-lg flex items-center justify-center text-white font-bold text-sm">
-                    {member.avatar}
-                  </div>
-                  <div className="absolute -bottom-1 left-1/2 transform -translate-x-1/2">
-                    <div className="w-0 h-0 border-l-4 border-r-4 border-t-[6px] border-l-transparent border-r-transparent border-t-primary" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 bg-white/90 px-3 py-1 rounded-full shadow text-sm">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-card/90 backdrop-blur-sm px-3 py-1 rounded-full shadow text-sm z-[1000]">
           {new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
         </div>
       </div>
@@ -89,23 +187,16 @@ export function GroupLocation({ group, onBack, globalLocationEnabled, locationEn
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">위치공유 회원</span>
-            <span className="font-semibold text-primary">{sharingMembers.length}</span>
+            <span className="font-semibold text-primary">{allSharingMembers.length}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">위치 공유중</span>
             <Switch
-              checked={locationEnabled[group.id] || false}
-              onCheckedChange={(checked) => {
-                setLocationEnabled({ ...locationEnabled, [group.id]: checked })
-              }}
-              disabled={!globalLocationEnabled}
+              checked={locationSharingOn}
+              onCheckedChange={setLocationSharingOn}
             />
           </div>
         </div>
-        <p className="text-xs text-muted-foreground mt-2">{"* 위치 공유는 08:00 ~ 15:00 사이에만 가능합니다."}</p>
-        {!globalLocationEnabled && (
-          <p className="text-xs text-red-500 mt-1">전체 위치 설정이 OFF 상태입니다. 설정에서 활성화해주세요.</p>
-        )}
       </div>
     </div>
   )

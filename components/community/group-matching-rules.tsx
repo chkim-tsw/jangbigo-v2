@@ -8,9 +8,6 @@ import { ChevronLeft, ChevronRight, Settings } from "lucide-react"
 import {
   useGroupStore,
   type Group,
-  type GroupMatchingRule,
-  SKY_TONNAGES,
-  LADDER_TONNAGES,
   SKY_WORK_TIMES,
   SKY_PRICE_TYPES,
   LADDER_WORK_TIMES,
@@ -30,8 +27,7 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
 
   const [subView, setSubView] = React.useState<SubView>("main")
   const [scoreTableTab, setScoreTableTab] = React.useState<"sky" | "ladder">("sky")
-  const [feeTableSkyTonnage, setFeeTableSkyTonnage] = React.useState(SKY_TONNAGES[0])
-  const [feeTableLadderTonnage, setFeeTableLadderTonnage] = React.useState(LADDER_TONNAGES[0])
+  // tonnage state removed - fee table shows all work times without tonnage filter
 
   // 점수 테이블 state
   const [orderScoreTable, setOrderScoreTable] = React.useState<Record<string, Record<string, Record<string, number>>>>(
@@ -40,9 +36,14 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
   const [acceptDeductionTable, setAcceptDeductionTable] = React.useState<Record<string, Record<string, Record<string, number>>>>(
     rule?.acceptDeductionTable || {}
   )
-  const [feeTable, setFeeTable] = React.useState<Record<string, { type: "percent" | "fixed"; value: number }>>(
+  const [feeTable, setFeeTable] = React.useState<Record<string, string>>(
     rule?.feeTable || {}
   )
+
+  const getFeeValue = (key: string) => feeTable[key] || ""
+  const setFeeValue = (key: string, value: string) => {
+    setFeeTable((prev) => ({ ...prev, [key]: value }))
+  }
 
   const getScoreValue = (table: Record<string, Record<string, Record<string, number>>>, equipment: string, time: string, priceType: string) => {
     return table[equipment]?.[time]?.[priceType] ?? ""
@@ -229,114 +230,104 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
         </div>
         <div className="flex-1 overflow-y-auto p-4">
           {scoreTableTab === "sky" ? (
-            <div>
-              <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
-                {SKY_TONNAGES.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setFeeTableSkyTonnage(t)}
-                    className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
-                      feeTableSkyTonnage === t
-                        ? "bg-blue-100 text-blue-600 border border-blue-300"
-                        : "bg-muted text-muted-foreground border border-border"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-amber-100">
-                      <th rowSpan={2} className="border border-amber-200 p-2 font-medium">작업시간</th>
-                      {SKY_PRICE_TYPES.map((t) => (
-                        <th key={t} colSpan={2} className="border border-amber-200 p-2 font-medium">{t}</th>
-                      ))}
-                    </tr>
-                    <tr className="bg-amber-100">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-amber-100">
+                    <th rowSpan={2} className="border border-amber-200 p-2 font-medium">작업시간</th>
+                    {SKY_PRICE_TYPES.map((t) => (
+                      <th key={t} colSpan={2} className="border border-amber-200 p-2 font-medium">{t}</th>
+                    ))}
+                  </tr>
+                  <tr className="bg-amber-100">
+                    {SKY_PRICE_TYPES.map((t) => (
+                      <React.Fragment key={t}>
+                        <th className="border border-amber-200 p-1 font-medium">%</th>
+                        <th className="border border-amber-200 p-1 font-medium">금액(원)</th>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {SKY_WORK_TIMES.map((time) => (
+                    <tr key={time}>
+                      <td className="border border-amber-200 p-2 font-medium bg-amber-50 whitespace-nowrap">{time}</td>
                       {SKY_PRICE_TYPES.map((t) => (
                         <React.Fragment key={t}>
-                          <th className="border border-amber-200 p-1 font-medium">%</th>
-                          <th className="border border-amber-200 p-1 font-medium">금액(원)</th>
+                          <td className="border border-amber-200 p-0.5">
+                            <Input
+                              type="number"
+                              className="h-7 text-center text-xs w-14"
+                              placeholder="%"
+                              value={getFeeValue(`sky_${time}_${t}_pct`)}
+                              onChange={(e) => setFeeValue(`sky_${time}_${t}_pct`, e.target.value)}
+                            />
+                          </td>
+                          <td className="border border-amber-200 p-0.5">
+                            <Input
+                              type="number"
+                              className="h-7 text-center text-xs w-16"
+                              placeholder="금액"
+                              value={getFeeValue(`sky_${time}_${t}_amt`)}
+                              onChange={(e) => setFeeValue(`sky_${time}_${t}_amt`, e.target.value)}
+                            />
+                          </td>
                         </React.Fragment>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {SKY_WORK_TIMES.map((time) => (
-                      <tr key={time}>
-                        <td className="border border-amber-200 p-2 font-medium bg-amber-50 whitespace-nowrap">{time}</td>
-                        {SKY_PRICE_TYPES.map((t) => (
-                          <React.Fragment key={t}>
-                            <td className="border border-amber-200 p-0.5">
-                              <Input type="number" className="h-7 text-center text-xs w-14" placeholder="%" />
-                            </td>
-                            <td className="border border-amber-200 p-0.5">
-                              <Input type="number" className="h-7 text-center text-xs w-16" placeholder="금액" />
-                            </td>
-                          </React.Fragment>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : (
-            <div>
-              <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
-                {LADDER_TONNAGES.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setFeeTableLadderTonnage(t)}
-                    className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
-                      feeTableLadderTonnage === t
-                        ? "bg-blue-100 text-blue-600 border border-blue-300"
-                        : "bg-muted text-muted-foreground border border-border"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-amber-100">
-                      <th rowSpan={2} className="border border-amber-200 p-2 font-medium">작업시간</th>
-                      {LADDER_PRICE_TYPES.map((t) => (
-                        <th key={t} colSpan={2} className="border border-amber-200 p-2 font-medium">{t}</th>
-                      ))}
-                    </tr>
-                    <tr className="bg-amber-100">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-amber-100">
+                    <th rowSpan={2} className="border border-amber-200 p-2 font-medium">작업시간</th>
+                    {LADDER_PRICE_TYPES.map((t) => (
+                      <th key={t} colSpan={2} className="border border-amber-200 p-2 font-medium">{t}</th>
+                    ))}
+                  </tr>
+                  <tr className="bg-amber-100">
+                    {LADDER_PRICE_TYPES.map((t) => (
+                      <React.Fragment key={t}>
+                        <th className="border border-amber-200 p-1 font-medium">%</th>
+                        <th className="border border-amber-200 p-1 font-medium">금액(원)</th>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {LADDER_WORK_TIMES.map((time) => (
+                    <tr key={time}>
+                      <td className="border border-amber-200 p-2 font-medium bg-amber-50 whitespace-nowrap">{time}</td>
                       {LADDER_PRICE_TYPES.map((t) => (
                         <React.Fragment key={t}>
-                          <th className="border border-amber-200 p-1 font-medium">%</th>
-                          <th className="border border-amber-200 p-1 font-medium">금액(원)</th>
+                          <td className="border border-amber-200 p-0.5">
+                            <Input
+                              type="number"
+                              className="h-7 text-center text-xs w-14"
+                              placeholder="%"
+                              value={getFeeValue(`ladder_${time}_${t}_pct`)}
+                              onChange={(e) => setFeeValue(`ladder_${time}_${t}_pct`, e.target.value)}
+                            />
+                          </td>
+                          <td className="border border-amber-200 p-0.5">
+                            <Input
+                              type="number"
+                              className="h-7 text-center text-xs w-16"
+                              placeholder="금액"
+                              value={getFeeValue(`ladder_${time}_${t}_amt`)}
+                              onChange={(e) => setFeeValue(`ladder_${time}_${t}_amt`, e.target.value)}
+                            />
+                          </td>
                         </React.Fragment>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {LADDER_WORK_TIMES.map((time) => (
-                      <tr key={time}>
-                        <td className="border border-amber-200 p-2 font-medium bg-amber-50 whitespace-nowrap">{time}</td>
-                        {LADDER_PRICE_TYPES.map((t) => (
-                          <React.Fragment key={t}>
-                            <td className="border border-amber-200 p-0.5">
-                              <Input type="number" className="h-7 text-center text-xs w-14" placeholder="%" />
-                            </td>
-                            <td className="border border-amber-200 p-0.5">
-                              <Input type="number" className="h-7 text-center text-xs w-16" placeholder="금액" />
-                            </td>
-                          </React.Fragment>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

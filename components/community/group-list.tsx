@@ -93,7 +93,7 @@ export function GroupList({ onCreateGroup, onOpenGroupDetail, onOpenSettings, on
                   <div className="flex-1">
                     <p className="font-medium">{group.name}</p>
                     <p className="text-sm text-muted-foreground">
-                      {group.leaderName} | 회원 {group.memberCount}명
+                      {group.leaderName} | 회원 {group.members?.length || group.memberCount}명
                     </p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-muted-foreground" />

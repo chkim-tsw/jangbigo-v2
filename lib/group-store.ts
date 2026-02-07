@@ -43,8 +43,9 @@ export interface GroupVehicle {
 export interface GroupMember {
   id: string
   groupId: string
-  memberId: string       // FK -> Member.id
+  memberId: string
   nickname: string
+  name: string           // 실명
   role: "leader" | "manager" | "member"
   joinedAt: string
   isLocationSharing: boolean
@@ -115,23 +116,11 @@ export interface GroupMatchingRule {
   extensionFee: boolean
   orderScoreTable: Record<string, Record<string, Record<string, number>>>
   acceptDeductionTable: Record<string, Record<string, Record<string, number>>>
-  feeTable: Record<string, { type: "percent" | "fixed"; value: number }>
+  feeTable: Record<string, string>
 }
 
-export interface GroupRankingEntry {
-  memberId: string
-  nickname: string
-  equipment: "sky" | "ladder"
-  tonnage: string
-  vehicleNumber: string
-  lastMonthOrders: number
-  lastMonthReceived: number
-  activityScore: number
-  adjustmentScore: number
-  totalScore: number
-  rank: number
-  isMe: boolean
-}
+// GroupRankingEntry는 member-store의 MemberScoreRecord로 대체됨
+// 순위 조회: useMemberStore().getScoreRecordsByMonth(groupId, month)
 
 export interface GroupScoreAdjustment {
   id: string
@@ -244,20 +233,120 @@ function generateId(prefix: string): string {
 
 // ==================== 초기 데이터 ====================
 
-const initialMyGroups: Group[] = []
+const SEED_GROUP_ID = "group-seed-test1"
 
-const initialPublicGroups: Group[] = []
+const seedGroupMembers: GroupMember[] = [
+  { id: "member-seed-0", groupId: SEED_GROUP_ID, memberId: "user-001", nickname: "에이스", name: "김철형", role: "leader", joinedAt: "2025-01-01T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강남", phone: "010-2812-1228", account: "국민 123-456-0001" },
+  { id: "member-seed-1", groupId: SEED_GROUP_ID, memberId: "user-s02", nickname: "스카이킹", name: "이준호", role: "manager", joinedAt: "2025-01-02T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
+  { id: "member-seed-2", groupId: SEED_GROUP_ID, memberId: "user-s03", nickname: "번개호", name: "최민수", role: "member", joinedAt: "2025-01-03T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "2.5톤", garage: "경기 성남", phone: "010-1234-0003", account: "우리 123-456-0003" },
+  { id: "member-seed-3", groupId: SEED_GROUP_ID, memberId: "user-s04", nickname: "독수리", name: "정대현", role: "member", joinedAt: "2025-01-04T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "afternoon", equipment: "스카이", tonnage: "2.5톤", garage: "경기 수원", phone: "010-1234-0004", account: "하나 123-456-0004" },
+  { id: "member-seed-4", groupId: SEED_GROUP_ID, memberId: "user-s05", nickname: "철벽", name: "강승우", role: "member", joinedAt: "2025-01-05T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 마포", phone: "010-1234-0005", account: "국민 123-456-0005" },
+  { id: "member-seed-5", groupId: SEED_GROUP_ID, memberId: "user-s06", nickname: "맹호", name: "조영진", role: "manager", joinedAt: "2025-01-06T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "3.5톤", garage: "인천 남동", phone: "010-1234-0006", account: "신한 123-456-0006" },
+  { id: "member-seed-6", groupId: SEED_GROUP_ID, memberId: "user-s07", nickname: "거인", name: "윤상혁", role: "member", joinedAt: "2025-01-07T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "morning_standby", equipment: "스카이", tonnage: "3.5톤", garage: "경기 안양", phone: "010-1234-0007", account: "우리 123-456-0007" },
+  { id: "member-seed-7", groupId: SEED_GROUP_ID, memberId: "user-s08", nickname: "천둥", name: "장도윤", role: "member", joinedAt: "2025-01-08T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 구로", phone: "010-1234-0008", account: "하나 123-456-0008" },
+  { id: "member-seed-8", groupId: SEED_GROUP_ID, memberId: "user-s09", nickname: "불꽃", name: "임재훈", role: "member", joinedAt: "2025-01-09T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "day_standby", equipment: "스카이", tonnage: "5톤", garage: "경기 부천", phone: "010-1234-0009", account: "국민 123-456-0009" },
+  { id: "member-seed-9", groupId: SEED_GROUP_ID, memberId: "user-s10", nickname: "태풍", name: "한기택", role: "member", joinedAt: "2025-01-10T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "morning", equipment: "스카이", tonnage: "5톤", garage: "경기 광명", phone: "010-1234-0010", account: "신한 123-456-0010" },
+  { id: "member-seed-10", groupId: SEED_GROUP_ID, memberId: "user-s11", nickname: "사자", name: "오세훈", role: "member", joinedAt: "2025-01-11T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "18톤", garage: "서울 영등포", phone: "010-1234-0011", account: "우리 123-456-0011" },
+  { id: "member-seed-11", groupId: SEED_GROUP_ID, memberId: "user-s12", nickname: "용기사", name: "서진우", role: "member", joinedAt: "2025-01-12T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "off", equipment: "스카이", tonnage: "18톤", garage: "경기 화성", phone: "010-1234-0012", account: "하나 123-456-0012" },
+  { id: "member-seed-12", groupId: SEED_GROUP_ID, memberId: "user-s13", nickname: "대포", name: "신동혁", role: "member", joinedAt: "2025-01-13T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "19톤", garage: "경기 용인", phone: "010-1234-0013", account: "국민 123-456-0013" },
+  { id: "member-seed-13", groupId: SEED_GROUP_ID, memberId: "user-s14", nickname: "바위", name: "권태호", role: "member", joinedAt: "2025-01-14T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: null, equipment: "스카이", tonnage: "19톤", garage: "인천 서구", phone: "010-1234-0014", account: "신한 123-456-0014" },
+  { id: "member-seed-14", groupId: SEED_GROUP_ID, memberId: "user-s15", nickname: "꺾이지않는마음", name: "황준서", role: "member", joinedAt: "2025-01-15T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "굴절", garage: "서울 성동", phone: "010-1234-0015", account: "우리 123-456-0015" },
+  { id: "member-seed-15", groupId: SEED_GROUP_ID, memberId: "user-s16", nickname: "연습", name: "안성민", role: "manager", joinedAt: "2025-01-16T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "afternoon_standby", equipment: "스카이", tonnage: "굴절", garage: "경기 고양", phone: "010-1234-0016", account: "하나 123-456-0016" },
+  { id: "member-seed-16", groupId: SEED_GROUP_ID, memberId: "user-s17", nickname: "배차장관리자", name: "송현우", role: "manager", joinedAt: "2025-01-17T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강서", phone: "010-1234-0017", account: "국민 123-456-0017" },
+  { id: "member-seed-17", groupId: SEED_GROUP_ID, memberId: "user-s18", nickname: "사다리왕", name: "류재혁", role: "member", joinedAt: "2025-01-18T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "monthly", equipment: "스카이", tonnage: "2.5톤", garage: "경기 파주", phone: "010-1234-0018", account: "신한 123-456-0018" },
+  { id: "member-seed-18", groupId: SEED_GROUP_ID, memberId: "user-s19", nickname: "황소", name: "홍성필", role: "member", joinedAt: "2025-01-19T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 동작", phone: "010-1234-0019", account: "우리 123-456-0019" },
+  { id: "member-seed-19", groupId: SEED_GROUP_ID, memberId: "user-s20", nickname: "폭풍", name: "김도현", role: "member", joinedAt: "2025-01-20T00:00:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: "morning", equipment: "스카이", tonnage: "3.5톤", garage: "경기 의정부", phone: "010-1234-0020", account: "하나 123-456-0020" },
+  { id: "member-seed-20", groupId: SEED_GROUP_ID, memberId: "user-s21", nickname: "박기성", name: "박기성", role: "member", joinedAt: "2026-02-08T09:30:00.000Z", isLocationSharing: true, vehicles: [], attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 강남", phone: "010-8672-0344", account: "국민 123-456-0344" },
+]
+
+const seedTestGroup: Group = {
+  id: SEED_GROUP_ID,
+  name: "테스트모임방1",
+  logoType: "default",
+  logoValue: "0",
+  isPublic: true,
+  equipment: "both",
+  isRecruiting: true,
+  joinCondition: "경력3년이상",
+  region: "서울경기",
+  description: "테스트모임방입니다",
+  leaderId: "user-001",
+  leaderName: "김철형",
+  memberCount: 21,
+  joinFee: "",
+  monthlyFee: "",
+  createdAt: "2025-01-01T00:00:00.000Z",
+  updatedAt: "2025-01-20T00:00:00.000Z",
+  rankingCriteria: "cumulative",
+  useAttendance: true,
+  useLocation: true,
+  attendanceTime: "08:00",
+  members: seedGroupMembers,
+}
+
+const initialMyGroups: Group[] = [seedTestGroup]
+
+const initialPublicGroups: Group[] = [seedTestGroup]
 
 const initialAnnouncements: GroupAnnouncement[] = []
 
 const initialMatchingRules: GroupMatchingRule[] = []
-const initialSkyRankings: GroupRankingEntry[] = []
-const initialLadderRankings: GroupRankingEntry[] = []
-const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = []
-const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = []
+// 순위 데이터는 member-store의 MemberScoreRecord에서 관리
+const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = [
+  { memberId: "user-001", nickname: "에이스", name: "김철형", role: "leader", attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강남", phone: "010-2812-1228", account: "국민 123-456-0001" },
+  { memberId: "user-s02", nickname: "스카이킹", name: "이준호", role: "manager", attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
+  { memberId: "user-s03", nickname: "번개호", name: "최민수", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "2.5톤", garage: "경기 성남", phone: "010-1234-0003", account: "우리 123-456-0003" },
+  { memberId: "user-s04", nickname: "독수리", name: "정대현", role: "member", attendanceStatus: "afternoon", equipment: "스카이", tonnage: "2.5톤", garage: "경기 수원", phone: "010-1234-0004", account: "하나 123-456-0004" },
+  { memberId: "user-s05", nickname: "철벽", name: "강승우", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 마포", phone: "010-1234-0005", account: "국민 123-456-0005" },
+  { memberId: "user-s06", nickname: "맹호", name: "조영진", role: "manager", attendanceStatus: "full_day", equipment: "스카이", tonnage: "3.5톤", garage: "인천 남동", phone: "010-1234-0006", account: "신한 123-456-0006" },
+  { memberId: "user-s07", nickname: "거인", name: "윤상혁", role: "member", attendanceStatus: "morning_standby", equipment: "스카이", tonnage: "3.5톤", garage: "경기 안양", phone: "010-1234-0007", account: "우리 123-456-0007" },
+  { memberId: "user-s08", nickname: "천둥", name: "장도윤", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 구로", phone: "010-1234-0008", account: "하나 123-456-0008" },
+  { memberId: "user-s09", nickname: "불꽃", name: "임재훈", role: "member", attendanceStatus: "day_standby", equipment: "스카이", tonnage: "5톤", garage: "경기 부천", phone: "010-1234-0009", account: "국민 123-456-0009" },
+  { memberId: "user-s10", nickname: "태풍", name: "한기택", role: "member", attendanceStatus: "morning", equipment: "스카이", tonnage: "5톤", garage: "경기 광명", phone: "010-1234-0010", account: "신한 123-456-0010" },
+  { memberId: "user-s11", nickname: "사자", name: "오세훈", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "18톤", garage: "서울 영등포", phone: "010-1234-0011", account: "우리 123-456-0011" },
+  { memberId: "user-s12", nickname: "용기사", name: "서진우", role: "member", attendanceStatus: "off", equipment: "스카이", tonnage: "18톤", garage: "경기 화성", phone: "010-1234-0012", account: "하나 123-456-0012" },
+  { memberId: "user-s13", nickname: "대포", name: "신동혁", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "19톤", garage: "경기 용인", phone: "010-1234-0013", account: "국민 123-456-0013" },
+  { memberId: "user-s14", nickname: "바위", name: "권태호", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "19톤", garage: "인천 서구", phone: "010-1234-0014", account: "신한 123-456-0014" },
+  { memberId: "user-s15", nickname: "꺾이지않는마음", name: "황준서", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "굴절", garage: "서울 성동", phone: "010-1234-0015", account: "우리 123-456-0015" },
+  { memberId: "user-s16", nickname: "연습", name: "안성민", role: "manager", attendanceStatus: "afternoon_standby", equipment: "스카이", tonnage: "굴절", garage: "경기 고양", phone: "010-1234-0016", account: "하나 123-456-0016" },
+  { memberId: "user-s17", nickname: "배차장관리자", name: "송현우", role: "manager", attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강서", phone: "010-1234-0017", account: "국민 123-456-0017" },
+  { memberId: "user-s18", nickname: "사다리왕", name: "류재혁", role: "member", attendanceStatus: "monthly", equipment: "스카이", tonnage: "2.5톤", garage: "경기 파주", phone: "010-1234-0018", account: "신한 123-456-0018" },
+  { memberId: "user-s19", nickname: "황소", name: "홍성필", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 동작", phone: "010-1234-0019", account: "우리 123-456-0019" },
+  { memberId: "user-s20", nickname: "폭풍", name: "김도현", role: "member", attendanceStatus: "morning", equipment: "스카이", tonnage: "3.5톤", garage: "경기 의정부", phone: "010-1234-0020", account: "하나 123-456-0020" },
+  { memberId: "user-s21", nickname: "박기성", name: "박기성", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 강남", phone: "010-8672-0344", account: "국민 123-456-0344" },
+]
+const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = [
+  { memberId: "user-l01", nickname: "사다리왕", name: "류재혁", role: "leader", attendanceStatus: "full_day", equipment: "사다리", tonnage: "1톤", garage: "서울 강남", phone: "010-5678-0001", account: "국민 456-789-0001" },
+  { memberId: "user-l02", nickname: "높이높이", name: "박승훈", role: "manager", attendanceStatus: "morning", equipment: "사다리", tonnage: "1.4톤", garage: "서울 서초", phone: "010-5678-0002", account: "신한 456-789-0002" },
+  { memberId: "user-l03", nickname: "이삿짐왕", name: "김태준", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "2.5톤", garage: "경기 분당", phone: "010-5678-0003", account: "우리 456-789-0003" },
+  { memberId: "user-l04", nickname: "꼼꼼이", name: "이상원", role: "member", attendanceStatus: null, equipment: "사다리", tonnage: "3.5톤", garage: "경기 일산", phone: "010-5678-0004", account: "하나 456-789-0004" },
+  { memberId: "user-l05", nickname: "장인정신", name: "최병호", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "4.5톤", garage: "인천 부평", phone: "010-5678-0005", account: "국민 456-789-0005" },
+  { memberId: "user-l06", nickname: "번개이사", name: "정우성", role: "member", attendanceStatus: "afternoon", equipment: "사다리", tonnage: "5톤", garage: "서울 노원", phone: "010-5678-0006", account: "신한 456-789-0006" },
+]
 const initialScoreAdjustments: GroupScoreAdjustment[] = []
 const initialJoinRequests: GroupJoinRequest[] = []
-const initialLocations: GroupMemberLocation[] = []
+const initialLocations: GroupMemberLocation[] = [
+  { id: "loc-s01", groupId: SEED_GROUP_ID, memberId: "user-001", nickname: "에이스", avatar: "김", latitude: 37.4979, longitude: 127.0276, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s02", groupId: SEED_GROUP_ID, memberId: "user-s02", nickname: "스카이킹", avatar: "스", latitude: 37.5145, longitude: 127.1050, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s03", groupId: SEED_GROUP_ID, memberId: "user-s03", nickname: "번개호", avatar: "번", latitude: 37.4020, longitude: 127.1086, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s04", groupId: SEED_GROUP_ID, memberId: "user-s04", nickname: "독수리", avatar: "독", latitude: 37.2636, longitude: 127.0286, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s05", groupId: SEED_GROUP_ID, memberId: "user-s05", nickname: "철벽", avatar: "철", latitude: 37.5538, longitude: 126.9107, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s06", groupId: SEED_GROUP_ID, memberId: "user-s06", nickname: "맹호", avatar: "맹", latitude: 37.4488, longitude: 126.7010, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s07", groupId: SEED_GROUP_ID, memberId: "user-s07", nickname: "거인", avatar: "거", latitude: 37.3943, longitude: 126.9568, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s08", groupId: SEED_GROUP_ID, memberId: "user-s08", nickname: "천둥", avatar: "천", latitude: 37.4954, longitude: 126.8876, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s09", groupId: SEED_GROUP_ID, memberId: "user-s09", nickname: "불꽃", avatar: "불", latitude: 37.5036, longitude: 126.7660, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s10", groupId: SEED_GROUP_ID, memberId: "user-s10", nickname: "태풍", avatar: "태", latitude: 37.4784, longitude: 126.8642, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s11", groupId: SEED_GROUP_ID, memberId: "user-s11", nickname: "사자", avatar: "사", latitude: 37.5264, longitude: 126.8963, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s12", groupId: SEED_GROUP_ID, memberId: "user-s12", nickname: "용기사", avatar: "���", latitude: 37.1994, longitude: 127.0748, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s13", groupId: SEED_GROUP_ID, memberId: "user-s13", nickname: "대포", avatar: "대", latitude: 37.3411, longitude: 127.0776, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s14", groupId: SEED_GROUP_ID, memberId: "user-s14", nickname: "바위", avatar: "바", latitude: 37.4563, longitude: 126.7052, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s15", groupId: SEED_GROUP_ID, memberId: "user-s15", nickname: "꺾이지않는마음", avatar: "꺾", latitude: 37.5614, longitude: 127.0368, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s16", groupId: SEED_GROUP_ID, memberId: "user-s16", nickname: "연습", avatar: "연", latitude: 37.6584, longitude: 126.8320, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s17", groupId: SEED_GROUP_ID, memberId: "user-s17", nickname: "배차장관리자", avatar: "배", latitude: 37.5509, longitude: 126.8497, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s18", groupId: SEED_GROUP_ID, memberId: "user-s18", nickname: "사다리왕", avatar: "사", latitude: 37.6593, longitude: 126.8353, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s19", groupId: SEED_GROUP_ID, memberId: "user-s19", nickname: "황소", avatar: "황", latitude: 37.5124, longitude: 126.9395, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s20", groupId: SEED_GROUP_ID, memberId: "user-s20", nickname: "폭풍", avatar: "폭", latitude: 37.7381, longitude: 127.0337, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+]
 const initialOrderHistory: GroupOrderHistory[] = []
 const initialEventAlerts: GroupEventAlert[] = []
 
@@ -269,8 +358,6 @@ interface GroupStore {
   publicGroups: Group[]
   announcements: GroupAnnouncement[]
   matchingRules: GroupMatchingRule[]
-  skyRankings: GroupRankingEntry[]
-  ladderRankings: GroupRankingEntry[]
   skyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[]
   ladderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[]
   scoreAdjustments: GroupScoreAdjustment[]
@@ -310,9 +397,8 @@ interface GroupStore {
   togglePinAnnouncement: (announcementId: string) => void
   getAnnouncementsByGroup: (groupId: string) => GroupAnnouncement[]
 
-  // 순위/점수
+  // 점수 조정 (모임방 관리자용)
   addScoreAdjustment: (data: Omit<GroupScoreAdjustment, "id" | "createdAt">) => void
-  getRankingsByGroup: (groupId: string, equipment: "sky" | "ladder") => GroupRankingEntry[]
 
   // 매칭규칙
   updateMatchingRule: (groupId: string, data: Partial<GroupMatchingRule>) => void
@@ -324,6 +410,10 @@ interface GroupStore {
   // 점호
   updateAttendance: (groupId: string, memberId: string, status: AttendanceStatus) => void
 
+  // 위치
+  updateMemberLocation: (groupId: string, memberId: string, nickname: string, avatar: string, lat: number, lng: number) => void
+  setMemberLocationSharing: (groupId: string, memberId: string, isSharing: boolean) => void
+
   // 유틸
   getMyGroupIds: (memberId: string) => string[]
   getPendingRequestCount: (groupId: string) => number
@@ -334,8 +424,6 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   publicGroups: initialPublicGroups,
   announcements: initialAnnouncements,
   matchingRules: initialMatchingRules,
-  skyRankings: initialSkyRankings,
-  ladderRankings: initialLadderRankings,
   skyMembers: initialSkyMembers,
   ladderMembers: initialLadderMembers,
   scoreAdjustments: initialScoreAdjustments,
@@ -362,10 +450,17 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
         id: `member-${Date.now()}`,
         groupId: "",
         memberId: data.leaderId,
-        name: data.leaderName,
-        role: "leader" as const,
+  nickname: data.leaderName,
+  name: data.leaderName,
+  role: "leader" as const,
         joinedAt: new Date().toISOString(),
-        isLocationSharing: false,
+        isLocationSharing: true,
+        attendanceStatus: null,
+        equipment: "",
+        tonnage: "",
+        garage: "",
+        phone: "",
+        account: "",
         vehicles: [],
       }],
     }
@@ -510,11 +605,6 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
     }))
   },
 
-  getRankingsByGroup: (groupId, equipment) => {
-    const state = get()
-    return equipment === "sky" ? state.skyRankings : state.ladderRankings
-  },
-
   updateMatchingRule: (groupId, data) => {
     set((state) => {
       const exists = state.matchingRules.some((r) => r.groupId === groupId)
@@ -561,16 +651,54 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 
   updateAttendance: (groupId, memberId, status) => {
+  set((state) => ({
+  skyMembers: state.skyMembers.map((m) =>
+  m.memberId === memberId ? { ...m, attendanceStatus: status } : m
+  ),
+  ladderMembers: state.ladderMembers.map((m) =>
+  m.memberId === memberId ? { ...m, attendanceStatus: status } : m
+  ),
+  }))
+  },
+
+  updateMemberLocation: (groupId, memberId, nickname, avatar, lat, lng) => {
+    // 한국 영역 체크 (대략 33~39N, 124~132E)
+    if (lat < 33 || lat > 39 || lng < 124 || lng > 132) return
+    set((state) => {
+      const exists = state.locations.some((l) => l.groupId === groupId && l.memberId === memberId)
+      if (exists) {
+        return {
+          locations: state.locations.map((l) =>
+            l.groupId === groupId && l.memberId === memberId
+              ? { ...l, latitude: lat, longitude: lng, lastUpdatedAt: new Date().toISOString() }
+              : l
+          ),
+        }
+      }
+      return {
+        locations: [...state.locations, {
+          id: `loc-${Date.now()}`,
+          groupId,
+          memberId,
+          nickname,
+          avatar,
+          latitude: lat,
+          longitude: lng,
+          isSharing: true,
+          lastUpdatedAt: new Date().toISOString(),
+        }],
+      }
+    })
+  },
+
+  setMemberLocationSharing: (groupId, memberId, isSharing) => {
     set((state) => ({
-      skyMembers: state.skyMembers.map((m) =>
-        m.memberId === memberId ? { ...m, attendanceStatus: status } : m
-      ),
-      ladderMembers: state.ladderMembers.map((m) =>
-        m.memberId === memberId ? { ...m, attendanceStatus: status } : m
+      locations: state.locations.map((l) =>
+        l.groupId === groupId && l.memberId === memberId ? { ...l, isSharing } : l
       ),
     }))
   },
-
+  
   getMyGroupIds: (memberId) => {
     return get().myGroups
       .filter((g) => g.leaderId === memberId || g.members?.some((m) => m.memberId === memberId))
@@ -582,27 +710,20 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 }), {
   name: "group-store",
-  version: 2,
+  version: 10,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    // version 1 -> 2: 기존 데이터 중복 제거
-    if (version < 2) {
-      if (Array.isArray(state.myGroups)) {
-        const seen = new Set<string>()
-        state.myGroups = state.myGroups.filter((g: Group) => {
-          if (seen.has(g.id)) return false
-          seen.add(g.id)
-          return true
-        })
-      }
-      if (Array.isArray(state.publicGroups)) {
-        const seen = new Set<string>()
-        state.publicGroups = state.publicGroups.filter((g: Group) => {
-          if (seen.has(g.id)) return false
-          seen.add(g.id)
-          return true
-        })
-      }
+    if (version < 10) {
+      const myGroups = Array.isArray(state.myGroups) ? (state.myGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
+      const publicGroups = Array.isArray(state.publicGroups) ? (state.publicGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
+      state.myGroups = [seedTestGroup, ...myGroups]
+      state.publicGroups = [seedTestGroup, ...publicGroups]
+      state.skyMembers = initialSkyMembers
+      state.ladderMembers = initialLadderMembers
+      state.locations = initialLocations
+      delete state.rankings
+      delete state.skyRankings
+      delete state.ladderRankings
     }
     return state as GroupStore
   },

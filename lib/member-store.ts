@@ -60,6 +60,26 @@ export interface Member {
   appointedAt?: string        // 지정 일시
 }
 
+// 회원 점수 기록
+// scope: "global" = 장비고 전체 발주/수주 점수, "group-xxx" = 해당 모임방 내 점수
+export interface MemberScoreRecord {
+  id: string
+  memberId: string           // FK -> Member.id
+  nickname: string
+  name: string               // 실명
+  scope: string              // "global" 또는 groupId (예: "group-seed-test1")
+  month: string              // "2026-01" 형태
+  joinedAt: string           // 모임방 가입 일시 (동점 시 가입 선착순 결정용)
+  joinScore: number          // 가입 점수 (최초 20점)
+  orderCount: number         // 해당 scope에서의 발주 건수
+  receiveCount: number       // 해당 scope에서의 수주 건수
+  orderScore: number         // 발주 점수 (발주 건수 기반 산출)
+  receiveScore: number       // 수주 점수 (수주 건수 기반 산출)
+  activityScore: number      // 활동 점수 (출석, 참여 등)
+  adjustmentScore: number    // 관리자 조정 점수
+  createdAt: string
+}
+
 // 정회원 결제 요청
 export interface MembershipPaymentRequest {
   id: string
@@ -181,27 +201,27 @@ const generateJangbigoMemberId = (createdAt?: Date): string => {
 const generateInitialMembers = (): Member[] => {
   const members: Member[] = []
   
-  // 박기성 (현재 로그인 사용자) - 첫 번째 (관리자)
+  // 김철형 (현재 로그인 사용자) - 첫 번째 (관리자)
   // 2024년 6월 15일 09:00:00에 가입
-  const parkCreatedAt = new Date("2024-06-15T09:00:00.000Z")
+  const kimCreatedAt = new Date("2024-06-15T09:00:00.000Z")
   members.push({
     id: "user-001",
-    memberId: generateJangbigoMemberId(parkCreatedAt), // 예: PK20240615090000000001
-    kakaoId: "kakao_3847261590_parkgs",  // 실제 카카오 인증 ID 형식
+    memberId: generateJangbigoMemberId(kimCreatedAt), // 예: PK20240615090000000001
+    kakaoId: "kakao_3847261590_kimch",  // 실제 카카오 인증 ID 형식
     naverId: undefined,
     snsAccounts: [{
       provider: "kakao",
-      snsId: "kakao_3847261590_parkgs",
-      connectedAt: parkCreatedAt.toISOString(),
-      profileName: "박기성",
-      profileEmail: "parkgs@kakao.com",
+      snsId: "kakao_3847261590_kimch",
+      connectedAt: kimCreatedAt.toISOString(),
+      profileName: "김철형",
+      profileEmail: "kimch@kakao.com",
     }],
-    name: "박기성",
-    phone: "010-8672-0344",
-    email: "parkgs@kakao.com",
+    name: "김철형",
+    phone: "010-2812-1228",
+    email: "kimch@kakao.com",
     provider: "kakao",
     profileImage: "https://k.kakaocdn.net/dn/dpk9l1/btqmGhA2lKL/profile.jpg",
-    createdAt: parkCreatedAt.toISOString(),
+    createdAt: kimCreatedAt.toISOString(),
     lastLoginAt: new Date().toISOString(),
     isPremiumMember: false,
     premiumStartDate: null,
@@ -320,10 +340,18 @@ const generateInitialPaymentRequests = (): MembershipPaymentRequest[] => [
 
 interface MemberState {
   members: Member[]
+  scoreRecords: MemberScoreRecord[]
   paymentRequests: MembershipPaymentRequest[]
   paymentLogs: MembershipPaymentLog[]
   roleChangeLogs: AdminRoleChangeLog[]  // 관리자 역할 변경 로그
   
+  // 점수 기록 조회/관리
+  getScoreRecords: (memberId: string, scope: string) => MemberScoreRecord[]
+  getScoreRecordsByMonth: (scope: string, month: string) => MemberScoreRecord[]
+  getAvailableMonths: (scope: string) => string[]
+  addScoreRecord: (record: Omit<MemberScoreRecord, "id" | "createdAt">) => void
+  updateScoreAdjustment: (recordId: string, adjustment: number) => void
+
   // 회원 조회
   getMemberById: (id: string) => Member | undefined
   getMemberByMemberId: (memberId: string) => Member | undefined  // 장비고 고유 ID로 조회
@@ -385,7 +413,87 @@ interface MemberState {
   getPaymentLogsByMember: (memberId: string) => MembershipPaymentLog[]
 }
 
+// 회원 점수 시드 데이터 생성
+function generateInitialScoreRecords(): MemberScoreRecord[] {
+  // 기존 20명 + 박기성(user-001, 이번달 가입)
+  const members = [
+    { id: "user-001", nick: "에이스", name: "김철형", joinedAt: "2025-01-01T00:00:00.000Z" },
+    { id: "user-s02", nick: "스카이킹", name: "이준호", joinedAt: "2025-01-02T00:00:00.000Z" },
+    { id: "user-s03", nick: "번개호", name: "최민수", joinedAt: "2025-01-03T00:00:00.000Z" },
+    { id: "user-s04", nick: "독수리", name: "정대현", joinedAt: "2025-01-04T00:00:00.000Z" },
+    { id: "user-s05", nick: "철벽", name: "강승우", joinedAt: "2025-01-05T00:00:00.000Z" },
+    { id: "user-s06", nick: "맹호", name: "조영진", joinedAt: "2025-01-06T00:00:00.000Z" },
+    { id: "user-s07", nick: "거인", name: "윤상혁", joinedAt: "2025-01-07T00:00:00.000Z" },
+    { id: "user-s08", nick: "천둥", name: "장도윤", joinedAt: "2025-01-08T00:00:00.000Z" },
+    { id: "user-s09", nick: "불꽃", name: "임재훈", joinedAt: "2025-01-09T00:00:00.000Z" },
+    { id: "user-s10", nick: "태풍", name: "한기택", joinedAt: "2025-01-10T00:00:00.000Z" },
+    { id: "user-s11", nick: "사자", name: "오세훈", joinedAt: "2025-01-11T00:00:00.000Z" },
+    { id: "user-s12", nick: "용기사", name: "서진우", joinedAt: "2025-01-12T00:00:00.000Z" },
+    { id: "user-s13", nick: "대포", name: "신동혁", joinedAt: "2025-01-13T00:00:00.000Z" },
+    { id: "user-s14", nick: "바위", name: "권태호", joinedAt: "2025-01-14T00:00:00.000Z" },
+    { id: "user-s15", nick: "꺾이지않는마음", name: "황준서", joinedAt: "2025-01-15T00:00:00.000Z" },
+    { id: "user-s16", nick: "연습", name: "안성민", joinedAt: "2025-01-16T00:00:00.000Z" },
+    { id: "user-s17", nick: "배차장관리자", name: "송현우", joinedAt: "2025-01-17T00:00:00.000Z" },
+    { id: "user-s18", nick: "사다리왕", name: "류재혁", joinedAt: "2025-01-18T00:00:00.000Z" },
+    { id: "user-s19", nick: "황소", name: "홍성필", joinedAt: "2025-01-19T00:00:00.000Z" },
+    { id: "user-s20", nick: "폭풍", name: "김도현", joinedAt: "2025-01-20T00:00:00.000Z" },
+    { id: "user-s21", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
+  ]
+  // 이전달까지 + 이번달(2026-02)
+  const months = ["2025-11", "2025-12", "2026-01", "2026-02"]
+  const scopes = ["global", "group-seed-test1"]
+  const seed = [7,3,12,5,9,2,15,8,1,11,6,14,4,10,13,16,0,17,19,18,20]
+  const records: MemberScoreRecord[] = []
+  let counter = 0
+
+  for (const month of months) {
+    for (const scope of scopes) {
+      members.forEach((m, i) => {
+        // 해당 월 이전에 가입한 회원만 이전 달 데이터 생성
+        // 가입 월: "2026-02" 형태로 비교
+        const joinMonth = m.joinedAt.slice(0, 7)
+        if (month < joinMonth) return
+
+        // 이번달 가입한 회원은 가입 점수만 (활동 내역 아직 없음)
+        const isCurrentMonthJoin = (month === joinMonth && month === "2026-02")
+
+        counter++
+        const s = seed[i] ?? i
+        const monthIdx = months.indexOf(month)
+        const scopeMultiplier = scope === "global" ? 1.5 : 1.0
+
+        const orderCount = isCurrentMonthJoin ? 0 : Math.round(((s * 3 + 2 + monthIdx * 4) % 20) * scopeMultiplier)
+        const receiveCount = isCurrentMonthJoin ? 0 : Math.round(((s * 2 + 1 + monthIdx * 3) % 15) * scopeMultiplier)
+        const orderScore = orderCount * 2
+        const receiveScore = receiveCount * 3
+        const activityScore = isCurrentMonthJoin ? 0 : Math.round(((s * 4 + 3 + monthIdx * 5) % 25) * scopeMultiplier)
+        const adj = isCurrentMonthJoin ? 0 : (i % 7 === 0 ? (monthIdx === 0 ? 5 : monthIdx === 1 ? -3 : 2) : 0)
+
+        records.push({
+          id: `score-${counter}`,
+          memberId: m.id,
+          nickname: m.nick,
+          name: m.name,
+          scope,
+          month,
+          joinedAt: m.joinedAt,
+          joinScore: 20,
+          orderCount,
+          receiveCount,
+          orderScore,
+          receiveScore,
+          activityScore,
+          adjustmentScore: adj,
+          createdAt: new Date().toISOString(),
+        })
+      })
+    }
+  }
+  return records
+}
+
 // 초기 데이터 생성
+const initialScoreRecords = generateInitialScoreRecords()
 const initialMembers = generateInitialMembers()
 const initialRequests = generateInitialPaymentRequests().map(req => {
   const member = initialMembers.find(m => m.id === req.memberId)
@@ -399,12 +507,40 @@ const initialRequests = generateInitialPaymentRequests().map(req => {
 export const useMemberStore = create<MemberState>()(
   persist(
     (set, get) => ({
-      members: initialMembers,
-      paymentRequests: initialRequests,
-      paymentLogs: [],
-      roleChangeLogs: [],  // 관리자 역할 변경 로그
-      
-      // 회원 조회
+  members: initialMembers,
+  scoreRecords: initialScoreRecords,
+  paymentRequests: initialRequests,
+  paymentLogs: [],
+  roleChangeLogs: [],  // 관리자 역할 변경 로그
+
+  // 점수 기록 조회/관리
+  getScoreRecords: (memberId, scope) => {
+    return get().scoreRecords.filter((r) => r.memberId === memberId && r.scope === scope)
+  },
+  getScoreRecordsByMonth: (scope, month) => {
+    return get().scoreRecords.filter((r) => r.scope === scope && r.month === month)
+  },
+  getAvailableMonths: (scope) => {
+    const months = new Set(get().scoreRecords.filter((r) => r.scope === scope).map((r) => r.month))
+    return Array.from(months).sort().reverse()
+  },
+  addScoreRecord: (record) => {
+    const newRecord: MemberScoreRecord = {
+      ...record,
+      id: `score-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    }
+    set((state) => ({ scoreRecords: [...state.scoreRecords, newRecord] }))
+  },
+  updateScoreAdjustment: (recordId, adjustment) => {
+    set((state) => ({
+      scoreRecords: state.scoreRecords.map((r) =>
+        r.id === recordId ? { ...r, adjustmentScore: adjustment } : r
+      ),
+    }))
+  },
+  
+  // 회원 조회
       getMemberById: (id: string) => {
         return get().members.find(m => m.id === id)
       },
@@ -760,8 +896,18 @@ export const useMemberStore = create<MemberState>()(
       },
     }),
     {
-      name: "member-store",
-    }
+  name: "member-store",
+  version: 5,
+  migrate: (persistedState: unknown, version: number) => {
+  const state = persistedState as Record<string, unknown>
+  if (version < 5) {
+  // v5: user-001=김철형(로그인사용자), user-s21=박기성(신규가입) 분리
+  state.scoreRecords = initialScoreRecords
+  state.members = initialMembers
+  }
+  return state as MemberState
+  },
+  }
   )
 )
 
@@ -770,7 +916,7 @@ export type MemberCreateDTO = Omit<Member, "id" | "createdAt" | "lastLoginAt" | 
 export type MemberUpdateDTO = Partial<Omit<Member, "id" | "kakaoId" | "createdAt">>
 export type PaymentRequestCreateDTO = Omit<MembershipPaymentRequest, "id" | "status" | "requestedAt" | "memberName" | "memberPhone">
 
-// API 엔드포인트 매핑 (백엔드 연동 시 사용)
+// API 엔드포인트 매핑 (백���드 연동 시 사용)
 export const MEMBER_API_ENDPOINTS = {
   // 회원
   GET_MEMBERS: "/api/members",
@@ -827,7 +973,7 @@ export const MemberAPI = {
   // 카카오 로그인
   async loginWithKakao(kakaoAuthCode: string): Promise<{ member: Member; token: string } | null> {
     // TODO: fetch('/api/auth/kakao', { method: 'POST', body: JSON.stringify({ code: kakaoAuthCode }) })
-    // 현재는 목업 - 박기성으로 로그인
+    // 현재는 목업 - 김철형으로 로그인
     const member = useMemberStore.getState().getMemberById("user-001")
     if (member) {
       useMemberStore.getState().updateMember(member.id, { lastLoginAt: new Date().toISOString() })

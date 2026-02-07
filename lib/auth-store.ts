@@ -195,7 +195,7 @@ export const useAuthStore = create<AuthState>()(
         // 실제 구현 시 카카오/네이버 OAuth 인증 후 서버에서 회원 정보 조회
         await new Promise((resolve) => setTimeout(resolve, 1000))
         
-        // member-store에서 기본 사용자(박기성) 정보 가져오기
+        // member-store에서 기본 사용자(김철형) 정보 가져오기
         const memberStore = useMemberStore.getState()
         const defaultMember = memberStore.getMemberById("user-001")
         
@@ -318,15 +318,19 @@ export const useAuthStore = create<AuthState>()(
     }),
   {
     name: "auth-store",
-    version: 2,
+    version: 3,
     migrate: (persistedState: unknown, version: number) => {
       const state = persistedState as Record<string, unknown>
-      if (version < 2 && state.user) {
-        // 이전 버전에서 role 필드가 없는 경우 member-store에서 최신 role 가져오기
-        // 또는 기본 user role 세팅 (다음 syncWithMemberStore에서 정확한 값으로 갱신)
-        const user = state.user as Record<string, unknown>
-        if (!user.role) {
-          user.role = "user"
+      if (version < 3) {
+        // v3: 로그인 사용자를 김철형으로 재설정 (member-store와 동기화 필요)
+        // 기존 캐시된 사용자 정보 초기화하여 다음 로그인 시 member-store에서 최신 정보 가져옴
+        state.user = null
+        state.isLoggedIn = false
+        if (state.user) {
+          const user = state.user as Record<string, unknown>
+          if (!user.role) {
+            user.role = "user"
+          }
         }
       }
       return state

@@ -32,8 +32,8 @@ type ViewState =
 
 export function CommunityTab() {
   const [viewStack, setViewStack] = React.useState<ViewState[]>([{ view: "list" }])
-  const [globalLocationEnabled, setGlobalLocationEnabled] = React.useState(false)
-  const [locationEnabled, setLocationEnabled] = React.useState<Record<string, boolean>>({})
+  const [globalLocationEnabled, setGlobalLocationEnabled] = React.useState(true)
+  const [locationEnabled, setLocationEnabled] = React.useState<Record<string, boolean>>({ "group-seed-test1": true })
   const [joinRequestTarget, setJoinRequestTarget] = React.useState<Group | null>(null)
 
   const getGroupById = useGroupStore((s) => s.getGroupById)
