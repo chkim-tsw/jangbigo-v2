@@ -146,7 +146,7 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
       </div>
 
       {/* Member table */}
-      <div className="flex-1 overflow-x-auto overflow-y-auto">
+      <div className="flex-1 overflow-x-auto overflow-y-auto pb-24">
         <table className="w-full text-sm min-w-[800px]">
           <thead className="bg-muted sticky top-0">
             <tr>
