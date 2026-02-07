@@ -185,8 +185,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               내 순위 {myRankData.rank}/{totalMembers}
             </div>
           )}
-          <div className="flex-1 overflow-y-auto">
-            {rankedData.length === 0 ? (
+      <div className="flex-1 overflow-y-auto pb-20">
+        {rankedData.length === 0 ? (
               <div className="flex-1 flex items-center justify-center p-8">
                 <p className="text-muted-foreground text-sm">해당 월의 순위 데이터가 없습니다.</p>
               </div>
@@ -245,7 +245,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
 
       {/* Expected rank tab */}
       {rankingTab === "expected" && (
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-20">
           <div className="bg-muted/50 rounded-lg p-4 text-center">
             <p className="text-muted-foreground">{formatMonth(selectedMonth)} 예상 순위</p>
             <p className="text-3xl font-bold text-primary mt-2">{myRankData?.rank || "-"}위</p>
@@ -312,7 +312,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
 
       {/* Score adjustment tab */}
       {rankingTab === "adjustment" && (
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto pb-20">
           <div className="p-4 bg-card border-b border-border">
             <h3 className="font-semibold mb-3">점수 조정</h3>
             <div className="space-y-3">

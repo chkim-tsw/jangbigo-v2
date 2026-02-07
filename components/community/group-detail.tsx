@@ -84,7 +84,7 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
         <div className="flex items-center justify-between px-4 py-3 bg-card border-b border-border">
           <div className="flex items-center gap-4 text-sm">
             <span>
-              회원 <strong>{group.memberCount}명</strong>
+              회원 <strong>{group.members?.length || group.memberCount}명</strong>
             </span>
             <span className="flex items-center gap-1">
               월회비 <strong>{group.monthlyFee || "없음"}</strong>
@@ -127,7 +127,7 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
                 <div>
                   <h3 className="font-bold">{group.name}</h3>
                   <p className="text-sm text-muted-foreground">
-                    방장: {group.leaderName} · 회원수: {group.memberCount}명
+                    방장: {group.leaderName} · 회원수: {group.members?.length || group.memberCount}명
                   </p>
                 </div>
               </div>
