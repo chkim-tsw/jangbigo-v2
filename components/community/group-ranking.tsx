@@ -52,7 +52,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
 
   // Score adjustment state
   const [adjSearchQuery, setAdjSearchQuery] = React.useState("")
-  const [selectedMemberNick, setSelectedMemberNick] = React.useState("")
+  const [selectedMemberId, setSelectedMemberId] = React.useState("")
+  const [selectedMemberName, setSelectedMemberName] = React.useState("")
   const [adjAmount, setAdjAmount] = React.useState("")
   const [adjReason, setAdjReason] = React.useState("")
 
@@ -72,15 +73,24 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   // 전체 scope 점수도 함께 가져오기 (전체 발주/수주 표시용)
   const globalRecords = getScoreRecordsByMonth("global", selectedMonth)
 
-  // 랭킹 계산: 모임방 scope 점수 기준으로 정렬
+  // 해당 모임방의 점수 조정 내역
+  const groupAdjustments = scoreAdjustments.filter((a) => a.groupId === group.id)
+
+  // 랭킹 계산: 모임방 scope 점수 기준으로 정렬 (scoreAdjustments 합산 반영)
   const rankedData = monthRecords
     .map((r) => {
       const globalR = globalRecords.find((g) => g.memberId === r.memberId)
+      // 이 회원의 조정 점수 합산 (기존 adjustmentScore + 관리자가 추가한 scoreAdjustments)
+      const dynamicAdj = groupAdjustments
+        .filter((a) => a.targetMemberId === r.memberId)
+        .reduce((sum, a) => sum + a.adjustment, 0)
+      const totalAdjustment = r.adjustmentScore + dynamicAdj
       return {
         ...r,
+        adjustmentScore: totalAdjustment,
         globalOrderCount: globalR?.orderCount || 0,
         globalReceiveCount: globalR?.receiveCount || 0,
-        totalScore: calcTotal(r),
+        totalScore: r.joinScore + r.orderScore + r.receiveScore + r.activityScore + totalAdjustment,
       }
     })
     .sort((a, b) => {
@@ -101,27 +111,29 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
 
 
   const adjSearchResults = adjSearchQuery
-    ? monthRecords.filter((m) => m.nickname.toLowerCase().includes(adjSearchQuery.toLowerCase()))
+    ? monthRecords.filter((m) => {
+        const q = adjSearchQuery.toLowerCase()
+        return (m.name || "").toLowerCase().includes(q) || m.nickname.toLowerCase().includes(q)
+      })
     : []
 
-  const groupAdjustments = scoreAdjustments.filter((a) => a.groupId === group.id)
-
   const handleAdjustment = () => {
-    if (!selectedMemberNick || !adjAmount || !adjReason) return
+    if (!selectedMemberId || !adjAmount || !adjReason) return
     addScoreAdjustment({
       groupId: group.id,
-      targetMemberId: "user-unknown",
-      targetNickname: selectedMemberNick,
+      targetMemberId: selectedMemberId,
+      targetNickname: selectedMemberName,
       adjustment: parseInt(adjAmount),
       reason: adjReason,
       adminId: "user-001",
-      adminName: "나(운영자)",
+      adminName: "김철형(방장)",
     })
-    setSelectedMemberNick("")
+    setSelectedMemberId("")
+    setSelectedMemberName("")
     setAdjSearchQuery("")
     setAdjAmount("")
     setAdjReason("")
-    alert(`${selectedMemberNick}님의 점수가 ${adjAmount}점 조정되었습니다.`)
+    alert(`${selectedMemberName}님의 점수가 ${adjAmount}점 조정되었습니다.`)
   }
 
   const canGoNext = selectedMonth < getCurrentMonth()
@@ -321,31 +333,33 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <div>
                 <label className="text-sm text-muted-foreground mb-1 block">회원 검색</label>
                 <Input
-                  placeholder="닉네임으로 검색"
+                  placeholder="이름 또는 닉네임으로 검색"
                   value={adjSearchQuery}
                   onChange={(e) => {
                     setAdjSearchQuery(e.target.value)
-                    setSelectedMemberNick("")
+                    setSelectedMemberId("")
+                    setSelectedMemberName("")
                   }}
                 />
-                {adjSearchQuery && adjSearchResults.length > 0 && !selectedMemberNick && (
+                {adjSearchQuery && adjSearchResults.length > 0 && !selectedMemberId && (
                   <div className="mt-1 border border-border rounded-lg bg-card max-h-32 overflow-y-auto">
                     {adjSearchResults.map((m) => (
                       <button
                         key={m.memberId}
                         className="w-full px-3 py-2 text-left hover:bg-muted text-sm"
                         onClick={() => {
-                          setSelectedMemberNick(m.nickname)
-                          setAdjSearchQuery(m.nickname)
+                          setSelectedMemberId(m.memberId)
+                          setSelectedMemberName(m.name || m.nickname)
+                          setAdjSearchQuery(m.name || m.nickname)
                         }}
                       >
-                        {m.nickname}
+                        {m.name || m.nickname} <span className="text-muted-foreground">({m.nickname})</span>
                       </button>
                     ))}
                   </div>
                 )}
               </div>
-              {selectedMemberNick && (
+              {selectedMemberId && (
                 <>
                   <div>
                     <label className="text-sm text-muted-foreground mb-1 block">조정 점수</label>
@@ -378,8 +392,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <p className="text-sm text-muted-foreground text-center py-4">조정 내역이 없습니다.</p>
             ) : (
               <div className="space-y-2">
-                {groupAdjustments.map((log) => (
-                  <div key={log.id} className="p-3 bg-card rounded-lg border border-border">
+                {groupAdjustments.map((log, idx) => (
+                  <div key={`${log.id}-${idx}`} className="p-3 bg-card rounded-lg border border-border">
                     <div className="flex justify-between items-start">
                       <div>
                         <span className="font-medium">{log.targetNickname}</span>

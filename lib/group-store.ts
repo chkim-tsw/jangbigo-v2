@@ -225,11 +225,11 @@ function generateGroupId(): string {
   return `grp-${String(groupIdCounter).padStart(3, "0")}`
 }
 
-let genericIdCounter = 1000
-function generateId(prefix: string): string {
+  let genericIdCounter = 1000
+  function generateId(prefix: string): string {
   genericIdCounter++
-  return `${prefix}-${genericIdCounter}`
-}
+  return `${prefix}-${genericIdCounter}-${Date.now().toString(36)}`
+  }
 
 // ==================== 초기 데이터 ====================
 
