@@ -427,7 +427,7 @@ export function OrderTab({ onNavigate }: OrderTabProps) {
     { id: "1", name: "김철수", company: "철수운송", phone: "010-1234-5678", lastOrderDate: "2026-01-30" },
     { id: "2", name: "이영희", company: "영희물류", phone: "010-2345-6789", lastOrderDate: "2026-01-28" },
     { id: "3", name: "박민수", company: "민수크레인", phone: "010-3456-7890", lastOrderDate: "2026-01-25" },
-    { id: "4", name: "최지은", company: "지은스카이", phone: "010-4567-8901", lastOrderDate: "2026-01-20" },
+    { id: "4", name: "최���은", company: "지은스카이", phone: "010-4567-8901", lastOrderDate: "2026-01-20" },
     { id: "5", name: "정대호", company: "대호사다리", phone: "010-5678-9012", lastOrderDate: "2026-01-15" },
   ]
   const [selectedEquipmentType, setSelectedEquipmentType] = useState<"스카이" | "사다리" | "">("")
@@ -1676,7 +1676,7 @@ setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone
       </header>
 
       <div className="flex-1 overflow-y-auto pb-36">
-        {/* 장비유형이 선택된 경우에만 BOX 표시 */}
+        {/* 장비유형�� 선택된 경우에만 BOX 표시 */}
         {selectedEquipmentType && (
           <>
             <div className="p-4">
@@ -2906,7 +2906,7 @@ value={
           {isAdmin && skyFeeEnabled && skyAmountInput && (() => {
             const priceVal = Number(skyAmountInput)
             const priceInWon = priceVal * 10000
-            const feeResult = PriceService.calculateSkyFee(priceInWon, skyPriceTier)
+            const feeResult = PriceService.calculateSkyFee(priceInWon, "", 0, 0, skyPriceTier)
             const tierLabel = skyPriceTier === "new" ? "신단가(1-2등급)" : skyPriceTier === "old" ? "구단가(4-5등급)" : "중단가(3등급)"
             return (
               <div className="bg-muted/50 rounded-xl p-3 mb-6 text-xs space-y-1.5">
