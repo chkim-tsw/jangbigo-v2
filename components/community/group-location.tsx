@@ -160,6 +160,17 @@ export function GroupLocation({ group, onBack, globalLocationEnabled, locationEn
     ? locations.filter((m) => m.groupId === group.id && m.isSharing)
     : []
 
+  console.log("[v0] GroupLocation debug:", {
+    groupId: group.id,
+    globalLocationEnabled,
+    isGroupEnabled,
+    isLocationEnabled,
+    totalLocations: locations.length,
+    groupLocations: locations.filter((m) => m.groupId === group.id).length,
+    sharingMembers: sharingMembers.length,
+    locationEnabled,
+  })
+
   return (
     <div className="flex flex-col h-full bg-background">
       <header className="flex items-center gap-3 px-4 py-3 bg-card border-b border-border">
