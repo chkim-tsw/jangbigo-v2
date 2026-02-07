@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { X, ChevronRight, Check } from "lucide-react"
+import { X, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -146,13 +146,6 @@ export function EquipmentSelector({ onClose, onConfirm }: EquipmentSelectorProps
     return { tonnages, lengths }
   }, [selectedLengthIndices])
 
-  // 장비대금 계산 (예시)
-  const equipmentPrice = useMemo(() => {
-    const basePrice = 100000
-    const pricePerLength = selectedInfo.lengths.length * 50000
-    return basePrice + pricePerLength
-  }, [selectedInfo.lengths])
-
   // 확인 핸들러
   const handleConfirm = () => {
     onConfirm({
@@ -173,24 +166,6 @@ export function EquipmentSelector({ onClose, onConfirm }: EquipmentSelectorProps
           <X className="w-6 h-6" />
         </button>
       </div>
-
-      {/* 장비대금 배너 */}
-      {selectedInfo.lengths.length > 0 && (
-        <div className="mx-4 mt-4 p-4 bg-yellow-400 rounded-xl flex items-center gap-3">
-          <div className="w-8 h-8 bg-yellow-300 rounded-full flex items-center justify-center">
-            <Check className="w-5 h-5 text-yellow-700" />
-          </div>
-          <div className="flex-1">
-            <p className="font-bold text-yellow-900">
-              장비대금 : {(equipmentPrice / 10000).toLocaleString()}만원
-            </p>
-            <p className="text-sm text-yellow-800">소요시간 : 1일</p>
-          </div>
-          <button className="text-yellow-700">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      )}
 
       {/* 스크롤 영역 */}
       <div className="flex-1 overflow-y-auto p-4 pb-48">
