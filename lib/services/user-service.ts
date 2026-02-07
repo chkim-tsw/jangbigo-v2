@@ -89,9 +89,9 @@ class UserApi {
     
     const profile: UserProfile = {
       id: userId,
-      name: "박기성",
-      phone: "010-8672-0344",
-      email: "parkgs@kakao.com",
+      name: "김철형",
+      phone: "010-2812-1228",
+      email: "kimch@kakao.com",
       provider: "kakao",
       profileImage: "",
       createdAt: "2024-01-01T00:00:00Z",
@@ -119,9 +119,9 @@ class UserApi {
     // Mock: 업데이트된 프로필 반환
     const updatedProfile: UserProfile = {
       id: userId,
-      name: data.name || "박기성",
-      phone: data.phone || "010-8672-0344",
-      email: data.email || "parkgs@kakao.com",
+      name: data.name || "김철형",
+      phone: data.phone || "010-2812-1228",
+      email: data.email || "kimch@kakao.com",
       provider: "kakao",
       profileImage: data.profileImage || "",
       createdAt: "2024-01-01T00:00:00Z",
@@ -275,7 +275,7 @@ export const UserService = {
   },
   
   /**
-   * 장비 삭제
+   * ��비 삭제
    */
   async deleteEquipment(userId: string, equipmentId: string): Promise<boolean> {
     const response = await UserApi.deleteEquipment(userId, equipmentId)

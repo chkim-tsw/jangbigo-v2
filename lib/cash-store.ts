@@ -246,7 +246,7 @@ interface CashStore {
   getHeldItems: () => HeldCash[]
   getHeldItemByOrder: (orderId: string) => HeldCash | undefined
   
-  // 캐시 정보 조회
+  // 캐시 정보 조���
   getTotalCash: () => number
   getAvailableCash: () => number
   getHoldCash: () => number
@@ -326,7 +326,7 @@ export const useCashStore = create<CashStore>()(
         const existing = get().userCash
         if (existing && existing.userId === userId) return
         
-        // user-001 (박기성) 테스트 데이터
+        // user-001 (김철형) 테스트 데이터
         if (userId === "user-001") {
           set({
             userCash: {
@@ -373,7 +373,7 @@ export const useCashStore = create<CashStore>()(
                 {
                   id: "dep-req-001",
                   userId,
-                  userName: "박기성",
+                  userName: "김철형",
                   amount: 500000,
                   depositDate: "2026-02-05",
                   requestedAt: "2026-02-05T09:30:00Z",
@@ -384,7 +384,7 @@ export const useCashStore = create<CashStore>()(
               virtualAccount: {
                 bank: "우리",
                 accountNumber: "2827-5252-618285",
-                accountHolder: "박기성(장비고)"
+                accountHolder: "김철형(장비고)"
               }
             }
           })

@@ -201,27 +201,27 @@ const generateJangbigoMemberId = (createdAt?: Date): string => {
 const generateInitialMembers = (): Member[] => {
   const members: Member[] = []
   
-  // 박기성 (현재 로그인 사용자) - 첫 번째 (관리자)
+  // 김철형 (현재 로그인 사용자) - 첫 번째 (관리자)
   // 2024년 6월 15일 09:00:00에 가입
-  const parkCreatedAt = new Date("2024-06-15T09:00:00.000Z")
+  const kimCreatedAt = new Date("2024-06-15T09:00:00.000Z")
   members.push({
     id: "user-001",
-    memberId: generateJangbigoMemberId(parkCreatedAt), // 예: PK20240615090000000001
-    kakaoId: "kakao_3847261590_parkgs",  // 실제 카카오 인증 ID 형식
+    memberId: generateJangbigoMemberId(kimCreatedAt), // 예: PK20240615090000000001
+    kakaoId: "kakao_3847261590_kimch",  // 실제 카카오 인증 ID 형식
     naverId: undefined,
     snsAccounts: [{
       provider: "kakao",
-      snsId: "kakao_3847261590_parkgs",
-      connectedAt: parkCreatedAt.toISOString(),
-      profileName: "박기성",
-      profileEmail: "parkgs@kakao.com",
+      snsId: "kakao_3847261590_kimch",
+      connectedAt: kimCreatedAt.toISOString(),
+      profileName: "김철형",
+      profileEmail: "kimch@kakao.com",
     }],
-    name: "박기성",
-    phone: "010-8672-0344",
-    email: "parkgs@kakao.com",
+    name: "김철형",
+    phone: "010-2812-1228",
+    email: "kimch@kakao.com",
     provider: "kakao",
     profileImage: "https://k.kakaocdn.net/dn/dpk9l1/btqmGhA2lKL/profile.jpg",
-    createdAt: parkCreatedAt.toISOString(),
+    createdAt: kimCreatedAt.toISOString(),
     lastLoginAt: new Date().toISOString(),
     isPremiumMember: false,
     premiumStartDate: null,
@@ -417,7 +417,7 @@ interface MemberState {
 function generateInitialScoreRecords(): MemberScoreRecord[] {
   // 기존 20명 + 박기성(user-001, 이번달 가입)
   const members = [
-    { id: "user-s01", nick: "하늘왕", name: "김철형", joinedAt: "2025-01-01T00:00:00.000Z" },
+    { id: "user-001", nick: "에이스", name: "김철형", joinedAt: "2025-01-01T00:00:00.000Z" },
     { id: "user-s02", nick: "스카이킹", name: "이준호", joinedAt: "2025-01-02T00:00:00.000Z" },
     { id: "user-s03", nick: "번개호", name: "최민수", joinedAt: "2025-01-03T00:00:00.000Z" },
     { id: "user-s04", nick: "독수리", name: "정대현", joinedAt: "2025-01-04T00:00:00.000Z" },
@@ -437,7 +437,7 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
     { id: "user-s18", nick: "사다리왕", name: "류재혁", joinedAt: "2025-01-18T00:00:00.000Z" },
     { id: "user-s19", nick: "황소", name: "홍성필", joinedAt: "2025-01-19T00:00:00.000Z" },
     { id: "user-s20", nick: "폭풍", name: "김도현", joinedAt: "2025-01-20T00:00:00.000Z" },
-    { id: "user-001", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
+    { id: "user-s21", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
   ]
   // 이전달까지 + 이번달(2026-02)
   const months = ["2025-11", "2025-12", "2026-01", "2026-02"]
@@ -897,12 +897,13 @@ export const useMemberStore = create<MemberState>()(
     }),
     {
   name: "member-store",
-  version: 4,
+  version: 5,
   migrate: (persistedState: unknown, version: number) => {
   const state = persistedState as Record<string, unknown>
-  if (version < 4) {
-  // v4: name(실명) 필드 추가 + 김철형 방장 포함
+  if (version < 5) {
+  // v5: user-001=김철형(로그인사용자), user-s21=박기성(신규가입) 분리
   state.scoreRecords = initialScoreRecords
+  state.members = initialMembers
   }
   return state as MemberState
   },
@@ -972,7 +973,7 @@ export const MemberAPI = {
   // 카카오 로그인
   async loginWithKakao(kakaoAuthCode: string): Promise<{ member: Member; token: string } | null> {
     // TODO: fetch('/api/auth/kakao', { method: 'POST', body: JSON.stringify({ code: kakaoAuthCode }) })
-    // 현재는 목업 - 박기성으로 로그인
+    // 현재는 목업 - 김철형으로 로그인
     const member = useMemberStore.getState().getMemberById("user-001")
     if (member) {
       useMemberStore.getState().updateMember(member.id, { lastLoginAt: new Date().toISOString() })
