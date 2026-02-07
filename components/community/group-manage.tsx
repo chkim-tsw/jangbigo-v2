@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { ChevronLeft } from "lucide-react"
-import { useGroupStore, type Group } from "@/lib/group-store"
+import { ChevronLeft, Upload, ImageIcon } from "lucide-react"
+import { useGroupStore, DEFAULT_GROUP_LOGOS, type Group } from "@/lib/group-store"
 
 interface GroupManageProps {
   group: Group
@@ -15,10 +15,12 @@ interface GroupManageProps {
 
 export function GroupManage({ group, onBack }: GroupManageProps) {
   const updateGroup = useGroupStore((s) => s.updateGroup)
+  const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const [data, setData] = React.useState({
     name: group.name,
     logoType: group.logoType,
+    logoValue: group.logoValue || "0",
     isPublic: group.isPublic,
     equipment: group.equipment,
     isRecruiting: group.isRecruiting,
@@ -28,10 +30,60 @@ export function GroupManage({ group, onBack }: GroupManageProps) {
     description: group.description,
   })
 
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) {
+      alert("이미지는 2MB 이하만 업로드 가능합니다.")
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const result = ev.target?.result as string
+      setData({ ...data, logoType: "upload", logoValue: result })
+    }
+    reader.readAsDataURL(file)
+  }
+
   const handleSave = () => {
+    if (!data.name.trim()) {
+      alert("모임방 이름을 입력해주세요.")
+      return
+    }
     updateGroup(group.id, data)
     alert("모임방 정보가 저장되었습니다.")
     onBack()
+  }
+
+  const renderLogoPreview = () => {
+    if (data.logoType === "default") {
+      const idx = Number(data.logoValue) || 0
+      const src = DEFAULT_GROUP_LOGOS[idx] || DEFAULT_GROUP_LOGOS[0]
+      return (
+        <div className="w-16 h-16 rounded-xl overflow-hidden border border-border">
+          <img src={src} alt="로고 미리보기" className="w-full h-full object-cover" />
+        </div>
+      )
+    }
+    if (data.logoType === "text") {
+      return (
+        <div className="w-16 h-16 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-center text-primary font-bold text-2xl">
+          {data.logoValue || "?"}
+        </div>
+      )
+    }
+    if (data.logoType === "upload" && data.logoValue.startsWith("data:")) {
+      return (
+        <div className="w-16 h-16 rounded-xl overflow-hidden border border-border">
+          <img src={data.logoValue} alt="업로드 로고" className="w-full h-full object-cover" />
+        </div>
+      )
+    }
+    return (
+      <div className="w-16 h-16 rounded-xl bg-muted border border-border flex items-center justify-center">
+        <ImageIcon className="w-6 h-6 text-muted-foreground" />
+      </div>
+    )
   }
 
   return (
@@ -44,12 +96,24 @@ export function GroupManage({ group, onBack }: GroupManageProps) {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 pb-24 space-y-6">
+        {/* 모임방 이름 */}
         <div>
           <Label className="text-sm font-medium">모임방 이름</Label>
-          <Input className="mt-2 bg-muted" value={data.name} disabled />
-          <p className="text-xs text-muted-foreground mt-1">모임방 이름은 수정할 수 없습니다.</p>
+          <div className="relative mt-2">
+            <Input
+              value={data.name}
+              onChange={(e) => setData({ ...data, name: e.target.value.slice(0, 20) })}
+              maxLength={20}
+              placeholder="모임방 이름을 입력하세요"
+              className="pr-12"
+            />
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+              {data.name.length}/20
+            </span>
+          </div>
         </div>
 
+        {/* 로고 */}
         <div>
           <Label className="text-sm font-medium">로고</Label>
           <div className="flex gap-3 mt-2">
@@ -60,14 +124,80 @@ export function GroupManage({ group, onBack }: GroupManageProps) {
             ]).map((opt) => (
               <button
                 key={opt.value}
-                onClick={() => setData({ ...data, logoType: opt.value })}
-                className={`flex-1 py-3 rounded-lg border-2 transition-colors ${
-                  data.logoType === opt.value ? "border-primary bg-primary/10" : "border-border"
+                onClick={() => {
+                  if (opt.value === "default") {
+                    setData({ ...data, logoType: "default", logoValue: data.logoType === "default" ? data.logoValue : "0" })
+                  } else if (opt.value === "text") {
+                    setData({ ...data, logoType: "text", logoValue: data.logoType === "text" ? data.logoValue : data.name.charAt(0) || "" })
+                  } else {
+                    setData({ ...data, logoType: "upload", logoValue: data.logoType === "upload" ? data.logoValue : "" })
+                  }
+                }}
+                className={`flex-1 py-3 rounded-lg border-2 text-sm font-medium transition-colors ${
+                  data.logoType === opt.value ? "border-primary bg-primary/10 text-primary" : "border-border"
                 }`}
               >
                 {opt.label}
               </button>
             ))}
+          </div>
+
+          <div className="mt-3 flex items-start gap-4">
+            {renderLogoPreview()}
+            <div className="flex-1">
+              {data.logoType === "default" && (
+                <div className="grid grid-cols-4 gap-2">
+                  {DEFAULT_GROUP_LOGOS.map((src, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setData({ ...data, logoValue: String(idx) })}
+                      className={`w-full aspect-square rounded-lg overflow-hidden border-2 transition-colors ${
+                        data.logoValue === String(idx) ? "border-primary ring-2 ring-primary/30" : "border-border"
+                      }`}
+                    >
+                      <img src={src} alt={`기본 로고 ${idx + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {data.logoType === "text" && (
+                <div>
+                  <Input
+                    value={data.logoValue}
+                    onChange={(e) => {
+                      const val = e.target.value.slice(0, 2)
+                      setData({ ...data, logoValue: val })
+                    }}
+                    maxLength={2}
+                    placeholder="한글자 입력"
+                    className="text-center text-lg font-bold"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">1~2글자를 입력하세요</p>
+                </div>
+              )}
+
+              {data.logoType === "upload" && (
+                <div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleImageUpload}
+                  />
+                  <Button
+                    variant="outline"
+                    className="w-full bg-transparent"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="w-4 h-4 mr-2" />
+                    {data.logoValue ? "이미지 변경" : "이미지 업로드"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground mt-1">2MB 이하 이미지 파일</p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

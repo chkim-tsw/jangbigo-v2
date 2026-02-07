@@ -15,8 +15,19 @@ import {
   Copy,
   Bell,
   BellOff,
+  Settings2,
+  Check,
 } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog"
 import { useGroupStore, type Group } from "@/lib/group-store"
+import { useAuthStore } from "@/lib/auth-store"
 import { GroupAvatar } from "./group-list"
 
 type GroupDetailView =
@@ -35,12 +46,18 @@ interface GroupDetailProps {
   onNavigate: (view: GroupDetailView) => void
 }
 
-export function GroupDetail({ group, onBack, onNavigate }: GroupDetailProps) {
-  const { joinRequests, eventAlerts, announcements } = useGroupStore()
+export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetailProps) {
+  const { joinRequests, eventAlerts, announcements, updateGroup, myGroups, publicGroups } = useGroupStore()
+  // store에서 최신 데이터를 읽어 prop이 stale해도 반영되도록 함
+  const group = [...myGroups, ...publicGroups].find((g) => g.id === groupProp.id) || groupProp
+  const user = useAuthStore((s) => s.user)
+  const isLeader = user?.id === group.leaderId
 
   const [eventAlertEnabled, setEventAlertEnabled] = React.useState(true)
   const [showEditNickname, setShowEditNickname] = React.useState(false)
   const [editNickname, setEditNickname] = React.useState("에이스")
+  const [showMonthlyFeeDialog, setShowMonthlyFeeDialog] = React.useState(false)
+  const [monthlyFeeInput, setMonthlyFeeInput] = React.useState(group.monthlyFee || "")
 
   const pendingCount = joinRequests.filter((r) => r.groupId === group.id && r.status === "pending").length
   const groupAlerts = eventAlerts.filter((a) => a.groupId === group.id)
@@ -69,13 +86,36 @@ export function GroupDetail({ group, onBack, onNavigate }: GroupDetailProps) {
             <span>
               회원 <strong>{group.memberCount}명</strong>
             </span>
-            <span>
+            <span className="flex items-center gap-1">
               월회비 <strong>{group.monthlyFee || "없음"}</strong>
+              {isLeader && (
+                <button
+                  onClick={() => setShowMonthlyFeeDialog(true)}
+                  className="ml-1 p-0.5 rounded hover:bg-accent"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              )}
             </span>
           </div>
-          <Button variant="outline" size="sm" className="bg-transparent">
-            가입초대 보내기
-          </Button>
+          {isLeader && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="bg-transparent"
+              onClick={async () => {
+                const inviteLink = `https://app.example.com/join/${group.id}`
+                try {
+                  await navigator.clipboard.writeText(inviteLink)
+                  alert("가입 초대 링크가 복사되었습니다.\n이제 카카오톡이나 문자로 붙여넣기 하시면 가입하실 수 있습니다.")
+                } catch {
+                  alert("링크 복사에 실패했습니다. 다시 시도해주세요.")
+                }
+              }}
+            >
+              가입초대 보내기
+            </Button>
+          )}
         </div>
 
         {/* Group card */}
@@ -260,6 +300,74 @@ export function GroupDetail({ group, onBack, onNavigate }: GroupDetailProps) {
           </Card>
         </div>
       )}
+
+      {/* 월회비 설정 팝업 */}
+      <Dialog open={showMonthlyFeeDialog} onOpenChange={setShowMonthlyFeeDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>월회비 설정</DialogTitle>
+            <DialogDescription>모임방 월회비 금액을 설정합니다.</DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <label className="text-sm font-medium text-muted-foreground mb-2 block">월회비 금액</label>
+            <div className="relative">
+              <Input
+                type="text"
+                inputMode="numeric"
+                placeholder="금액 입력 (예: 30000)"
+                value={monthlyFeeInput}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^0-9]/g, "")
+                  setMonthlyFeeInput(v)
+                }}
+                className="pr-8"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">원</span>
+            </div>
+            {monthlyFeeInput && (
+              <p className="text-sm text-muted-foreground mt-2">
+                {Number(monthlyFeeInput).toLocaleString()}원
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2 mt-3">
+              {["10000", "20000", "30000", "50000", "100000"].map((amount) => (
+                <Button
+                  key={amount}
+                  variant="outline"
+                  size="sm"
+                  className="bg-transparent text-xs"
+                  onClick={() => setMonthlyFeeInput(amount)}
+                >
+                  {Number(amount).toLocaleString()}원
+                </Button>
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                className="bg-transparent text-xs text-destructive border-destructive"
+                onClick={() => setMonthlyFeeInput("")}
+              >
+                없음
+              </Button>
+            </div>
+          </div>
+          <DialogFooter className="flex-row gap-2">
+            <Button variant="outline" className="flex-1 bg-transparent" onClick={() => setShowMonthlyFeeDialog(false)}>
+              취소
+            </Button>
+            <Button
+              className="flex-1"
+              onClick={() => {
+                const feeText = monthlyFeeInput ? `${Number(monthlyFeeInput).toLocaleString()}원` : ""
+                updateGroup(group.id, { monthlyFee: feeText })
+                setShowMonthlyFeeDialog(false)
+              }}
+            >
+              저장
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

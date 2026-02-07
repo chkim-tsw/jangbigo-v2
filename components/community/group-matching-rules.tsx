@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, Settings } from "lucide-react"
 import {
   useGroupStore,
   type Group,
+  type GroupMatchingRule,
   SKY_TONNAGES,
   LADDER_TONNAGES,
   SKY_WORK_TIMES,
@@ -24,13 +25,45 @@ interface GroupMatchingRulesProps {
 type SubView = "main" | "admin" | "orderScore" | "acceptDeduction" | "feeTable"
 
 export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
-  const { matchingRules } = useGroupStore()
+  const { matchingRules, updateMatchingRule } = useGroupStore()
   const rule = matchingRules.find((r) => r.groupId === group.id)
 
   const [subView, setSubView] = React.useState<SubView>("main")
   const [scoreTableTab, setScoreTableTab] = React.useState<"sky" | "ladder">("sky")
   const [feeTableSkyTonnage, setFeeTableSkyTonnage] = React.useState(SKY_TONNAGES[0])
   const [feeTableLadderTonnage, setFeeTableLadderTonnage] = React.useState(LADDER_TONNAGES[0])
+
+  // 점수 테이블 state
+  const [orderScoreTable, setOrderScoreTable] = React.useState<Record<string, Record<string, Record<string, number>>>>(
+    rule?.orderScoreTable || {}
+  )
+  const [acceptDeductionTable, setAcceptDeductionTable] = React.useState<Record<string, Record<string, Record<string, number>>>>(
+    rule?.acceptDeductionTable || {}
+  )
+  const [feeTable, setFeeTable] = React.useState<Record<string, { type: "percent" | "fixed"; value: number }>>(
+    rule?.feeTable || {}
+  )
+
+  const getScoreValue = (table: Record<string, Record<string, Record<string, number>>>, equipment: string, time: string, priceType: string) => {
+    return table[equipment]?.[time]?.[priceType] ?? ""
+  }
+  const setScoreValue = (
+    table: Record<string, Record<string, Record<string, number>>>,
+    setTable: React.Dispatch<React.SetStateAction<Record<string, Record<string, Record<string, number>>>>>,
+    equipment: string, time: string, priceType: string, value: string
+  ) => {
+    const numVal = Number(value) || 0
+    setTable({
+      ...table,
+      [equipment]: {
+        ...(table[equipment] || {}),
+        [time]: {
+          ...(table[equipment]?.[time] || {}),
+          [priceType]: numVal,
+        },
+      },
+    })
+  }
 
   const [adminRules, setAdminRules] = React.useState({
     managers: ["김철수", "김영희"],
@@ -63,6 +96,8 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
   // Score table sub-views
   if (subView === "orderScore" || subView === "acceptDeduction") {
     const title = subView === "orderScore" ? "발주 획득 점수 설정" : "수주 차감 점수 설정"
+    const currentTable = subView === "orderScore" ? orderScoreTable : acceptDeductionTable
+    const setCurrentTable = subView === "orderScore" ? setOrderScoreTable : setAcceptDeductionTable
     return (
       <div className="flex flex-col h-full bg-background">
         <header className="flex items-center justify-between px-4 py-3 bg-card border-b border-border">
@@ -72,7 +107,11 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
             </button>
             <h1 className="font-semibold text-lg">{title}</h1>
           </div>
-          <Button size="sm" onClick={() => alert("저장되었습니다.")}>
+          <Button size="sm" onClick={() => {
+            const tableData = subView === "orderScore" ? { orderScoreTable } : { acceptDeductionTable }
+            updateMatchingRule(group.id, tableData)
+            alert("저장되었습니다.")
+          }}>
             저장
           </Button>
         </header>
@@ -107,7 +146,13 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
                       <td className="border border-amber-200 p-2 text-sm font-medium bg-amber-50">{time}</td>
                       {SKY_PRICE_TYPES.map((t) => (
                         <td key={t} className="border border-amber-200 p-1">
-                          <Input type="number" className="h-8 text-center text-sm" placeholder="점수" />
+                          <Input
+                            type="number"
+                            className="h-8 text-center text-sm"
+                            placeholder="점수"
+                            value={getScoreValue(currentTable, "sky", time, t) || ""}
+                            onChange={(e) => setScoreValue(currentTable, setCurrentTable, "sky", time, t, e.target.value)}
+                          />
                         </td>
                       ))}
                     </tr>
@@ -129,12 +174,17 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
                   {LADDER_WORK_TIMES.map((time) => (
                     <tr key={time}>
                       <td className="border border-amber-200 p-2 text-sm font-medium bg-amber-50">{time}</td>
-                      <td className="border border-amber-200 p-1">
-                        <Input type="number" className="h-8 text-center text-sm" placeholder="점수" />
-                      </td>
-                      <td className="border border-amber-200 p-1">
-                        <Input type="number" className="h-8 text-center text-sm" placeholder="점수" />
-                      </td>
+                      {(["현장", "이삿짐"] as const).map((t) => (
+                        <td key={t} className="border border-amber-200 p-1">
+                          <Input
+                            type="number"
+                            className="h-8 text-center text-sm"
+                            placeholder="점수"
+                            value={getScoreValue(currentTable, "ladder", time, t) || ""}
+                            onChange={(e) => setScoreValue(currentTable, setCurrentTable, "ladder", time, t, e.target.value)}
+                          />
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -157,7 +207,10 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
             </button>
             <h1 className="font-semibold text-lg">수주 수수료 설정</h1>
           </div>
-          <Button size="sm" onClick={() => alert("저장되었습니다.")}>
+          <Button size="sm" onClick={() => {
+            updateMatchingRule(group.id, { feeTable })
+            alert("저장되었습니다.")
+          }}>
             저장
           </Button>
         </header>
@@ -407,6 +460,19 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
           <Button
             className="w-full h-12 text-base font-semibold"
             onClick={() => {
+              updateMatchingRule(group.id, {
+                matchingMethod: adminRules.matchingMethod,
+                matchingPeriod: adminRules.matchingPeriod,
+                priorityRecoveryDays: Number(adminRules.priorityRecoveryDays) || 3,
+                matchingTimeNormal: Number(adminRules.matchingTimeNormal) || 3,
+                matchingTimeUrgent: Number(adminRules.matchingTimeUrgent) || 1,
+                designatedDispatch: adminRules.allowDesignatedDispatch,
+                middlePriceAllowed: adminRules.allowMiddlePrice,
+                oldPriceAllowed: adminRules.allowOldPrice,
+                useCashPoint: adminRules.useCashPoint,
+                eventAlert: adminRules.useEventAlert,
+                extensionFee: adminRules.useExtensionFee,
+              })
               alert("관리자 설정이 저장되었습니다.")
               setSubView("main")
             }}

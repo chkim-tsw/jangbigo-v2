@@ -212,8 +212,9 @@ export const SKY_PRICE_TYPES = ["신단가", "중단가", "구단가"]
 export const LADDER_WORK_TIMES = ["기본~하루", "월대"]
 export const LADDER_PRICE_TYPES = ["현장", "사다리"]
 
-export const SKY_MEMBER_TONNAGES = ["스카이전체", "1톤", "2톤", "3.5톤", "5톤이상", "굴절"]
-export const LADDER_MEMBER_TONNAGES = ["사다리전체", "1톤", "2.5톤", "3.5톤이상"]
+// 발주 장비기종 1차 카테고리와 매핑
+export const SKY_MEMBER_TONNAGES = ["스카이전체", "1톤", "2.5톤", "3.5톤", "5톤", "18톤", "19톤", "굴절"]
+export const LADDER_MEMBER_TONNAGES = ["사다리전체", "1톤", "1.4톤", "2.5톤", "3.5톤", "4.5톤", "5톤"]
 
 // ==================== 기본 로고 ====================
 
@@ -515,11 +516,40 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 
   updateMatchingRule: (groupId, data) => {
-    set((state) => ({
-      matchingRules: state.matchingRules.map((r) =>
-        r.groupId === groupId ? { ...r, ...data } : r
-      ),
-    }))
+    set((state) => {
+      const exists = state.matchingRules.some((r) => r.groupId === groupId)
+      if (exists) {
+        return {
+          matchingRules: state.matchingRules.map((r) =>
+            r.groupId === groupId ? { ...r, ...data } : r
+          ),
+        }
+      }
+      // 존재하지 않으면 기본값으로 새로 생성
+      const newRule: GroupMatchingRule = {
+        groupId,
+        matchingMethod: "score",
+        matchingPeriod: "1month",
+        priorityRecoveryDays: 3,
+        lastMonthPriority: "5일",
+        thisMonthPriority: "5일",
+        matchingTimeNormal: 3,
+        matchingTimeUrgent: 1,
+        designatedDispatch: true,
+        middlePriceAllowed: true,
+        oldPriceAllowed: false,
+        multiVehicleLimit: 3,
+        multiVehicleScoring: "shared",
+        useCashPoint: true,
+        eventAlert: true,
+        extensionFee: true,
+        orderScoreTable: {},
+        acceptDeductionTable: {},
+        feeTable: {},
+        ...data,
+      }
+      return { matchingRules: [...state.matchingRules, newRule] }
+    })
   },
 
   getMatchingRule: (groupId) => {
@@ -555,22 +585,24 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   version: 2,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    // 기존 데이터 중복 제거
-    if (Array.isArray(state.myGroups)) {
-      const seen = new Set<string>()
-      state.myGroups = state.myGroups.filter((g: Group) => {
-        if (seen.has(g.id)) return false
-        seen.add(g.id)
-        return true
-      })
-    }
-    if (Array.isArray(state.publicGroups)) {
-      const seen = new Set<string>()
-      state.publicGroups = state.publicGroups.filter((g: Group) => {
-        if (seen.has(g.id)) return false
-        seen.add(g.id)
-        return true
-      })
+    // version 1 -> 2: 기존 데이터 중복 제거
+    if (version < 2) {
+      if (Array.isArray(state.myGroups)) {
+        const seen = new Set<string>()
+        state.myGroups = state.myGroups.filter((g: Group) => {
+          if (seen.has(g.id)) return false
+          seen.add(g.id)
+          return true
+        })
+      }
+      if (Array.isArray(state.publicGroups)) {
+        const seen = new Set<string>()
+        state.publicGroups = state.publicGroups.filter((g: Group) => {
+          if (seen.has(g.id)) return false
+          seen.add(g.id)
+          return true
+        })
+      }
     }
     return state as GroupStore
   },
