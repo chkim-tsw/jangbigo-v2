@@ -516,11 +516,40 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 
   updateMatchingRule: (groupId, data) => {
-    set((state) => ({
-      matchingRules: state.matchingRules.map((r) =>
-        r.groupId === groupId ? { ...r, ...data } : r
-      ),
-    }))
+    set((state) => {
+      const exists = state.matchingRules.some((r) => r.groupId === groupId)
+      if (exists) {
+        return {
+          matchingRules: state.matchingRules.map((r) =>
+            r.groupId === groupId ? { ...r, ...data } : r
+          ),
+        }
+      }
+      // 존재하지 않으면 기본값으로 새로 생성
+      const newRule: GroupMatchingRule = {
+        groupId,
+        matchingMethod: "score",
+        matchingPeriod: "1month",
+        priorityRecoveryDays: 3,
+        lastMonthPriority: "5일",
+        thisMonthPriority: "5일",
+        matchingTimeNormal: 3,
+        matchingTimeUrgent: 1,
+        designatedDispatch: true,
+        middlePriceAllowed: true,
+        oldPriceAllowed: false,
+        multiVehicleLimit: 3,
+        multiVehicleScoring: "shared",
+        useCashPoint: true,
+        eventAlert: true,
+        extensionFee: true,
+        orderScoreTable: {},
+        acceptDeductionTable: {},
+        feeTable: {},
+        ...data,
+      }
+      return { matchingRules: [...state.matchingRules, newRule] }
+    })
   },
 
   getMatchingRule: (groupId) => {
