@@ -57,18 +57,12 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   const [adjAmount, setAdjAmount] = React.useState("")
   const [adjReason, setAdjReason] = React.useState("")
 
-  // 해당 모임방 scope의 월별 점수 데이터 (group.id로 먼저 시도, 없으면 시드 그룹 fallback)
+  // 해당 모임방 scope의 월별 점수 데이터 (해당 group.id로만 조회, 다른 모임 데이터 혼용 안 함)
   const groupScope = group.id
-  let monthRecords = getScoreRecordsByMonth(groupScope, selectedMonth)
-  if (monthRecords.length === 0 && groupScope !== "group-seed-test1") {
-    monthRecords = getScoreRecordsByMonth("group-seed-test1", selectedMonth)
-  }
+  const monthRecords = getScoreRecordsByMonth(groupScope, selectedMonth)
 
-  // 사용 가능한 월 목록 (모임방 scope)
-  let availableMonths = getAvailableMonths(groupScope)
-  if (availableMonths.length === 0 && groupScope !== "group-seed-test1") {
-    availableMonths = getAvailableMonths("group-seed-test1")
-  }
+  // 사용 가능한 월 목록 (해당 모임방 scope만)
+  const availableMonths = getAvailableMonths(groupScope)
 
   // 전체 scope 점수도 함께 가져오기 (전체 발주/수주 표시용)
   const globalRecords = getScoreRecordsByMonth("global", selectedMonth)
