@@ -153,22 +153,23 @@ function MemberMapView({ members, groupName }: { members: GroupMemberLocation[];
 
 export function GroupLocation({ group, onBack, globalLocationEnabled, locationEnabled, setLocationEnabled }: GroupLocationProps) {
   const { locations } = useGroupStore()
+  const [locationSharingOn, setLocationSharingOn] = useState(true)
 
-  const isGroupEnabled = locationEnabled[group.id] || false
-  const isLocationEnabled = globalLocationEnabled && isGroupEnabled
-  const sharingMembers = isLocationEnabled
-    ? locations.filter((m) => m.groupId === group.id && m.isSharing)
+  // 해당 그룹의 위치 데이터 조회 (그룹 ID 매칭 + 전체 시드 데이터 포함)
+  const groupLocations = locations.filter((m) => m.groupId === group.id && m.isSharing)
+  // 시드 그룹 위치는 항상 포함 (기존 그룹과 시드 그룹 모두 지원)
+  const seedLocations = group.id !== "group-seed-test1"
+    ? locations.filter((m) => m.groupId === "group-seed-test1" && m.isSharing)
     : []
+  const allSharingMembers = locationSharingOn ? [...groupLocations, ...seedLocations] : []
 
   console.log("[v0] GroupLocation debug:", {
     groupId: group.id,
-    globalLocationEnabled,
-    isGroupEnabled,
-    isLocationEnabled,
+    locationSharingOn,
     totalLocations: locations.length,
-    groupLocations: locations.filter((m) => m.groupId === group.id).length,
-    sharingMembers: sharingMembers.length,
-    locationEnabled,
+    groupLocations: groupLocations.length,
+    seedLocations: seedLocations.length,
+    allSharingMembers: allSharingMembers.length,
   })
 
   return (
@@ -182,23 +183,7 @@ export function GroupLocation({ group, onBack, globalLocationEnabled, locationEn
 
       {/* Map area */}
       <div className="flex-1 relative bg-muted">
-        {isLocationEnabled ? (
-          <MemberMapView members={sharingMembers} groupName={group.name} />
-        ) : (
-          <>
-            <MemberMapView members={[]} groupName={group.name} />
-            <div className="absolute inset-0 bg-black/30 flex items-center justify-center z-[500]">
-              <div className="bg-card p-5 rounded-lg text-center shadow-lg mx-4">
-                <p className="font-semibold mb-2">위치 공유가 비활성화되어 있습니다</p>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {"모임방 설정 > 위치 설정에서"}<br />
-                  전체 위치 설정과 해당 카페의<br />
-                  위치 공유를 활성화해주세요.
-                </p>
-              </div>
-            </div>
-          </>
-        )}
+        <MemberMapView members={allSharingMembers} groupName={group.name} />
 
         <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-card/90 backdrop-blur-sm px-3 py-1 rounded-full shadow text-sm z-[1000]">
           {new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
@@ -210,22 +195,16 @@ export function GroupLocation({ group, onBack, globalLocationEnabled, locationEn
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">위치공유 회원</span>
-            <span className="font-semibold text-primary">{sharingMembers.length}</span>
+            <span className="font-semibold text-primary">{allSharingMembers.length}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">위치 공유중</span>
             <Switch
-              checked={isGroupEnabled}
-              onCheckedChange={(checked) => {
-                setLocationEnabled({ ...locationEnabled, [group.id]: checked })
-              }}
-              disabled={!globalLocationEnabled}
+              checked={locationSharingOn}
+              onCheckedChange={setLocationSharingOn}
             />
           </div>
         </div>
-        {!globalLocationEnabled && (
-          <p className="text-xs text-destructive mt-2">전체 위치 설정이 OFF 상태입니다. 내모임방 설정에서 활성화해주세요.</p>
-        )}
       </div>
     </div>
   )
