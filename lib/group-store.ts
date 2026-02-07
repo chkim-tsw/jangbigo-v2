@@ -253,8 +253,36 @@ const initialAnnouncements: GroupAnnouncement[] = []
 const initialMatchingRules: GroupMatchingRule[] = []
 const initialSkyRankings: GroupRankingEntry[] = []
 const initialLadderRankings: GroupRankingEntry[] = []
-const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = []
-const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = []
+const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = [
+  { memberId: "user-s01", nickname: "하늘왕", role: "leader", attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강남", phone: "010-1234-0001", account: "국민 123-456-0001" },
+  { memberId: "user-s02", nickname: "스카이킹", role: "manager", attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
+  { memberId: "user-s03", nickname: "번개호", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "2.5톤", garage: "경기 성남", phone: "010-1234-0003", account: "우리 123-456-0003" },
+  { memberId: "user-s04", nickname: "독수리", role: "member", attendanceStatus: "afternoon", equipment: "스카이", tonnage: "2.5톤", garage: "경기 수원", phone: "010-1234-0004", account: "하나 123-456-0004" },
+  { memberId: "user-s05", nickname: "철벽", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 마포", phone: "010-1234-0005", account: "국민 123-456-0005" },
+  { memberId: "user-s06", nickname: "맹호", role: "manager", attendanceStatus: "full_day", equipment: "스카이", tonnage: "3.5톤", garage: "인천 남동", phone: "010-1234-0006", account: "신한 123-456-0006" },
+  { memberId: "user-s07", nickname: "거인", role: "member", attendanceStatus: "morning_standby", equipment: "스카이", tonnage: "3.5톤", garage: "경기 안양", phone: "010-1234-0007", account: "우리 123-456-0007" },
+  { memberId: "user-s08", nickname: "천둥", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 구로", phone: "010-1234-0008", account: "하나 123-456-0008" },
+  { memberId: "user-s09", nickname: "불꽃", role: "member", attendanceStatus: "day_standby", equipment: "스카이", tonnage: "5톤", garage: "경기 부천", phone: "010-1234-0009", account: "국민 123-456-0009" },
+  { memberId: "user-s10", nickname: "태풍", role: "member", attendanceStatus: "morning", equipment: "스카이", tonnage: "5톤", garage: "경기 광명", phone: "010-1234-0010", account: "신한 123-456-0010" },
+  { memberId: "user-s11", nickname: "사자", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "18톤", garage: "서울 영등포", phone: "010-1234-0011", account: "우리 123-456-0011" },
+  { memberId: "user-s12", nickname: "용기사", role: "member", attendanceStatus: "off", equipment: "스카이", tonnage: "18톤", garage: "경기 화성", phone: "010-1234-0012", account: "하나 123-456-0012" },
+  { memberId: "user-s13", nickname: "대포", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "19톤", garage: "경기 용인", phone: "010-1234-0013", account: "국민 123-456-0013" },
+  { memberId: "user-s14", nickname: "바위", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "19톤", garage: "인천 서구", phone: "010-1234-0014", account: "신한 123-456-0014" },
+  { memberId: "user-s15", nickname: "꺾이지않는마음", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "굴절", garage: "서울 성동", phone: "010-1234-0015", account: "우리 123-456-0015" },
+  { memberId: "user-s16", nickname: "연습", role: "manager", attendanceStatus: "afternoon_standby", equipment: "스카이", tonnage: "굴절", garage: "경기 고양", phone: "010-1234-0016", account: "하나 123-456-0016" },
+  { memberId: "user-s17", nickname: "배차장관리자", role: "manager", attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강서", phone: "010-1234-0017", account: "국민 123-456-0017" },
+  { memberId: "user-s18", nickname: "사다리왕", role: "member", attendanceStatus: "monthly", equipment: "스카이", tonnage: "2.5톤", garage: "경기 파주", phone: "010-1234-0018", account: "신한 123-456-0018" },
+  { memberId: "user-s19", nickname: "황소", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 동작", phone: "010-1234-0019", account: "우리 123-456-0019" },
+  { memberId: "user-s20", nickname: "폭풍", role: "member", attendanceStatus: "morning", equipment: "스카이", tonnage: "3.5톤", garage: "경기 의정부", phone: "010-1234-0020", account: "하나 123-456-0020" },
+]
+const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = [
+  { memberId: "user-l01", nickname: "사다리왕", role: "leader", attendanceStatus: "full_day", equipment: "사다리", tonnage: "1톤", garage: "서울 강남", phone: "010-5678-0001", account: "국민 456-789-0001" },
+  { memberId: "user-l02", nickname: "높이높이", role: "manager", attendanceStatus: "morning", equipment: "사다리", tonnage: "1.4톤", garage: "서울 서초", phone: "010-5678-0002", account: "신한 456-789-0002" },
+  { memberId: "user-l03", nickname: "이삿짐왕", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "2.5톤", garage: "경기 분당", phone: "010-5678-0003", account: "우리 456-789-0003" },
+  { memberId: "user-l04", nickname: "꼼꼼이", role: "member", attendanceStatus: null, equipment: "사다리", tonnage: "3.5톤", garage: "경기 일산", phone: "010-5678-0004", account: "하나 456-789-0004" },
+  { memberId: "user-l05", nickname: "장인정신", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "4.5톤", garage: "인천 부평", phone: "010-5678-0005", account: "국민 456-789-0005" },
+  { memberId: "user-l06", nickname: "번개이사", role: "member", attendanceStatus: "afternoon", equipment: "사다리", tonnage: "5톤", garage: "서울 노원", phone: "010-5678-0006", account: "신한 456-789-0006" },
+]
 const initialScoreAdjustments: GroupScoreAdjustment[] = []
 const initialJoinRequests: GroupJoinRequest[] = []
 const initialLocations: GroupMemberLocation[] = []
