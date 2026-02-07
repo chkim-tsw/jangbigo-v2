@@ -146,7 +146,7 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
         <table className="w-full text-sm min-w-[800px]">
           <thead className="bg-muted sticky top-0">
             <tr>
-              {["닉네임", "관리", "점호상태", "운영장비", "대표장비톤수", "차고지", "핸드폰번호", "계좌정보"].map((h) => (
+              {["닉네임", "이름", "관리", "점호상태", "운영장비", "대표장비톤수", "차고지", "핸드폰번호", "계좌정보"].map((h) => (
                 <th key={h} className="py-3 px-2 text-center font-medium text-xs border-b border-border whitespace-nowrap">
                   {h}
                 </th>
@@ -166,6 +166,9 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
                       <Crown className="w-3 h-3 text-yellow-500 absolute -top-2 -right-3" />
                     )}
                   </span>
+                </td>
+                <td className="py-3 px-2 text-center whitespace-nowrap text-xs text-muted-foreground">
+                  {member.name || "-"}
                 </td>
                 <td className="py-3 px-2 text-center whitespace-nowrap">
                   <Button
