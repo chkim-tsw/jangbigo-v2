@@ -719,10 +719,10 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 }), {
   name: "group-store",
-  version: 10,
+  version: 11,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    if (version < 10) {
+    if (version < 11) {
       const myGroups = Array.isArray(state.myGroups) ? (state.myGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       const publicGroups = Array.isArray(state.publicGroups) ? (state.publicGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       state.myGroups = [seedTestGroup, ...myGroups]

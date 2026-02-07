@@ -33,12 +33,16 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
   const [operators, setOperators] = React.useState<string[]>(groupOperators)
 
   // 해당 모임방의 members 배열에서 장비 타입별로 필터
+  // - 모임방이 단일 장비(sky/ladder)이면 모든 회원이 해당 장비 탭에 표시
+  // - 모임방이 both이면 각 회원의 equipment 필드 기준으로 분류
   const groupMembers = group.members || []
+  const isSkyOnlyGroup = group.equipment === "sky"
+  const isLadderOnlyGroup = group.equipment === "ladder"
   const skyMembersForGroup = groupMembers.filter((m) =>
-    m.equipment === "스카이" || m.equipment === "sky" || group.equipment === "sky" || group.equipment === "both"
+    isSkyOnlyGroup || m.equipment === "스카이" || m.equipment === "sky" || (!m.equipment && !isLadderOnlyGroup)
   )
   const ladderMembersForGroup = groupMembers.filter((m) =>
-    m.equipment === "사다리" || m.equipment === "ladder" || group.equipment === "ladder" || group.equipment === "both"
+    isLadderOnlyGroup || m.equipment === "사다리" || m.equipment === "ladder"
   )
   const currentMemberData = equipment === "sky" ? skyMembersForGroup : ladderMembersForGroup
   const tonnageOptions = equipment === "sky" ? SKY_MEMBER_TONNAGES : LADDER_MEMBER_TONNAGES
