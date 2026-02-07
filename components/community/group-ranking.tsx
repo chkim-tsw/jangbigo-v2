@@ -98,6 +98,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   const myRankData = rankedData.find((m) => m.memberId === "user-001")
   const totalMembers = rankedData.length
 
+
+
   const adjSearchResults = adjSearchQuery
     ? monthRecords.filter((m) => m.nickname.toLowerCase().includes(adjSearchQuery.toLowerCase()))
     : []

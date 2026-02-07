@@ -323,14 +323,6 @@ const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "i
   { memberId: "user-l05", nickname: "장인정신", name: "최병호", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "4.5톤", garage: "인천 부평", phone: "010-5678-0005", account: "국민 456-789-0005" },
   { memberId: "user-l06", nickname: "번개이사", name: "정우성", role: "member", attendanceStatus: "afternoon", equipment: "사다리", tonnage: "5톤", garage: "서울 노원", phone: "010-5678-0006", account: "신한 456-789-0006" },
 ]
-const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLocationSharing" | "vehicles">[] = [
-  { memberId: "user-l01", nickname: "사다리왕", role: "leader", attendanceStatus: "full_day", equipment: "사다리", tonnage: "1톤", garage: "서울 강남", phone: "010-5678-0001", account: "국민 456-789-0001" },
-  { memberId: "user-l02", nickname: "높이높이", role: "manager", attendanceStatus: "morning", equipment: "사다리", tonnage: "1.4톤", garage: "서울 서초", phone: "010-5678-0002", account: "신한 456-789-0002" },
-  { memberId: "user-l03", nickname: "이삿짐왕", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "2.5톤", garage: "경기 분당", phone: "010-5678-0003", account: "우리 456-789-0003" },
-  { memberId: "user-l04", nickname: "꼼꼼이", role: "member", attendanceStatus: null, equipment: "사다리", tonnage: "3.5톤", garage: "경기 일산", phone: "010-5678-0004", account: "하나 456-789-0004" },
-  { memberId: "user-l05", nickname: "장인정신", role: "member", attendanceStatus: "full_day", equipment: "사다리", tonnage: "4.5톤", garage: "인천 부평", phone: "010-5678-0005", account: "국민 456-789-0005" },
-  { memberId: "user-l06", nickname: "번개이사", role: "member", attendanceStatus: "afternoon", equipment: "사다리", tonnage: "5톤", garage: "서울 노원", phone: "010-5678-0006", account: "신한 456-789-0006" },
-]
 const initialScoreAdjustments: GroupScoreAdjustment[] = []
 const initialJoinRequests: GroupJoinRequest[] = []
 const initialLocations: GroupMemberLocation[] = [
