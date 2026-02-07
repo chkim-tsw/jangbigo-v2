@@ -585,22 +585,24 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   version: 2,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    // 기존 데이터 중복 제거
-    if (Array.isArray(state.myGroups)) {
-      const seen = new Set<string>()
-      state.myGroups = state.myGroups.filter((g: Group) => {
-        if (seen.has(g.id)) return false
-        seen.add(g.id)
-        return true
-      })
-    }
-    if (Array.isArray(state.publicGroups)) {
-      const seen = new Set<string>()
-      state.publicGroups = state.publicGroups.filter((g: Group) => {
-        if (seen.has(g.id)) return false
-        seen.add(g.id)
-        return true
-      })
+    // version 1 -> 2: 기존 데이터 중복 제거
+    if (version < 2) {
+      if (Array.isArray(state.myGroups)) {
+        const seen = new Set<string>()
+        state.myGroups = state.myGroups.filter((g: Group) => {
+          if (seen.has(g.id)) return false
+          seen.add(g.id)
+          return true
+        })
+      }
+      if (Array.isArray(state.publicGroups)) {
+        const seen = new Set<string>()
+        state.publicGroups = state.publicGroups.filter((g: Group) => {
+          if (seen.has(g.id)) return false
+          seen.add(g.id)
+          return true
+        })
+      }
     }
     return state as GroupStore
   },
