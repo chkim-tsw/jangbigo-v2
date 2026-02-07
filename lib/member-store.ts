@@ -60,6 +60,24 @@ export interface Member {
   appointedAt?: string        // 지정 일시
 }
 
+// 회원 점수 기록
+// scope: "global" = 장비고 전체 발주/수주 점수, "group-xxx" = 해당 모임방 내 점수
+export interface MemberScoreRecord {
+  id: string
+  memberId: string           // FK -> Member.id
+  nickname: string
+  scope: string              // "global" 또는 groupId (예: "group-seed-test1")
+  month: string              // "2026-01" 형태
+  joinScore: number          // 가입 점수 (최초 20점)
+  orderCount: number         // 해당 scope에서의 발주 건수
+  receiveCount: number       // 해당 scope에서의 수주 건수
+  orderScore: number         // 발주 점수 (발주 건수 기반 산출)
+  receiveScore: number       // 수주 점수 (수주 건수 기반 산출)
+  activityScore: number      // 활동 점수 (출석, 참여 등)
+  adjustmentScore: number    // 관리자 조정 점수
+  createdAt: string
+}
+
 // 정회원 결제 요청
 export interface MembershipPaymentRequest {
   id: string
@@ -320,10 +338,18 @@ const generateInitialPaymentRequests = (): MembershipPaymentRequest[] => [
 
 interface MemberState {
   members: Member[]
+  scoreRecords: MemberScoreRecord[]
   paymentRequests: MembershipPaymentRequest[]
   paymentLogs: MembershipPaymentLog[]
   roleChangeLogs: AdminRoleChangeLog[]  // 관리자 역할 변경 로그
   
+  // 점수 기록 조회/관리
+  getScoreRecords: (memberId: string, scope: string) => MemberScoreRecord[]
+  getScoreRecordsByMonth: (scope: string, month: string) => MemberScoreRecord[]
+  getAvailableMonths: (scope: string) => string[]
+  addScoreRecord: (record: Omit<MemberScoreRecord, "id" | "createdAt">) => void
+  updateScoreAdjustment: (recordId: string, adjustment: number) => void
+
   // 회원 조회
   getMemberById: (id: string) => Member | undefined
   getMemberByMemberId: (memberId: string) => Member | undefined  // 장비고 고유 ID로 조회
@@ -385,7 +411,74 @@ interface MemberState {
   getPaymentLogsByMember: (memberId: string) => MembershipPaymentLog[]
 }
 
+// 회원 점수 시드 데이터 생성
+function generateInitialScoreRecords(): MemberScoreRecord[] {
+  const members = [
+    { id: "user-s01", nick: "하늘왕" },
+    { id: "user-s02", nick: "스카이킹" },
+    { id: "user-s03", nick: "번개호" },
+    { id: "user-s04", nick: "독수리" },
+    { id: "user-s05", nick: "철벽" },
+    { id: "user-s06", nick: "맹호" },
+    { id: "user-s07", nick: "거인" },
+    { id: "user-s08", nick: "천둥" },
+    { id: "user-s09", nick: "불꽃" },
+    { id: "user-s10", nick: "태풍" },
+    { id: "user-s11", nick: "사자" },
+    { id: "user-s12", nick: "용기사" },
+    { id: "user-s13", nick: "대포" },
+    { id: "user-s14", nick: "바위" },
+    { id: "user-s15", nick: "꺾이지않는마음" },
+    { id: "user-s16", nick: "연습" },
+    { id: "user-s17", nick: "배차장관리자" },
+    { id: "user-s18", nick: "사다리왕" },
+    { id: "user-s19", nick: "황소" },
+    { id: "user-s20", nick: "폭풍" },
+  ]
+  const months = ["2025-11", "2025-12", "2026-01"]
+  const scopes = ["global", "group-seed-test1"]
+  const seed = [7,3,12,5,9,2,15,8,1,11,6,14,4,10,13,16,0,17,19,18]
+  const records: MemberScoreRecord[] = []
+  let counter = 0
+
+  for (const month of months) {
+    for (const scope of scopes) {
+      members.forEach((m, i) => {
+        counter++
+        const s = seed[i]
+        const monthIdx = months.indexOf(month)
+        // 전체(global) 점수가 모임방 점수보다 높도록 설계
+        const scopeMultiplier = scope === "global" ? 1.5 : 1.0
+        const orderCount = Math.round(((s * 3 + 2 + monthIdx * 4) % 20) * scopeMultiplier)
+        const receiveCount = Math.round(((s * 2 + 1 + monthIdx * 3) % 15) * scopeMultiplier)
+        const orderScore = orderCount * 2       // 발주 1건 = 2점
+        const receiveScore = receiveCount * 3   // 수주 1건 = 3점
+        const activityScore = Math.round(((s * 4 + 3 + monthIdx * 5) % 25) * scopeMultiplier)
+        const adj = i % 7 === 0 ? (monthIdx === 0 ? 5 : monthIdx === 1 ? -3 : 2) : 0
+
+        records.push({
+          id: `score-${counter}`,
+          memberId: m.id,
+          nickname: m.nick,
+          scope,
+          month,
+          joinScore: 20,
+          orderCount,
+          receiveCount,
+          orderScore,
+          receiveScore,
+          activityScore,
+          adjustmentScore: adj,
+          createdAt: new Date().toISOString(),
+        })
+      })
+    }
+  }
+  return records
+}
+
 // 초기 데이터 생성
+const initialScoreRecords = generateInitialScoreRecords()
 const initialMembers = generateInitialMembers()
 const initialRequests = generateInitialPaymentRequests().map(req => {
   const member = initialMembers.find(m => m.id === req.memberId)
@@ -399,12 +492,40 @@ const initialRequests = generateInitialPaymentRequests().map(req => {
 export const useMemberStore = create<MemberState>()(
   persist(
     (set, get) => ({
-      members: initialMembers,
-      paymentRequests: initialRequests,
-      paymentLogs: [],
-      roleChangeLogs: [],  // 관리자 역할 변경 로그
-      
-      // 회원 조회
+  members: initialMembers,
+  scoreRecords: initialScoreRecords,
+  paymentRequests: initialRequests,
+  paymentLogs: [],
+  roleChangeLogs: [],  // 관리자 역할 변경 로그
+
+  // 점수 기록 조회/관리
+  getScoreRecords: (memberId, scope) => {
+    return get().scoreRecords.filter((r) => r.memberId === memberId && r.scope === scope)
+  },
+  getScoreRecordsByMonth: (scope, month) => {
+    return get().scoreRecords.filter((r) => r.scope === scope && r.month === month)
+  },
+  getAvailableMonths: (scope) => {
+    const months = new Set(get().scoreRecords.filter((r) => r.scope === scope).map((r) => r.month))
+    return Array.from(months).sort().reverse()
+  },
+  addScoreRecord: (record) => {
+    const newRecord: MemberScoreRecord = {
+      ...record,
+      id: `score-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    }
+    set((state) => ({ scoreRecords: [...state.scoreRecords, newRecord] }))
+  },
+  updateScoreAdjustment: (recordId, adjustment) => {
+    set((state) => ({
+      scoreRecords: state.scoreRecords.map((r) =>
+        r.id === recordId ? { ...r, adjustmentScore: adjustment } : r
+      ),
+    }))
+  },
+  
+  // 회원 조회
       getMemberById: (id: string) => {
         return get().members.find(m => m.id === id)
       },
@@ -760,8 +881,17 @@ export const useMemberStore = create<MemberState>()(
       },
     }),
     {
-      name: "member-store",
+  name: "member-store",
+  version: 2,
+  migrate: (persistedState: unknown, version: number) => {
+    const state = persistedState as Record<string, unknown>
+    if (version < 2) {
+      // v2: 점수 기록 데이터 주입
+      state.scoreRecords = initialScoreRecords
     }
+    return state as MemberState
+  },
+  }
   )
 )
 
