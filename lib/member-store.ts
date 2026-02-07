@@ -68,6 +68,7 @@ export interface MemberScoreRecord {
   nickname: string
   scope: string              // "global" 또는 groupId (예: "group-seed-test1")
   month: string              // "2026-01" 형태
+  joinedAt: string           // 모임방 가입 일시 (동점 시 가입 선착순 결정용)
   joinScore: number          // 가입 점수 (최초 20점)
   orderCount: number         // 해당 scope에서의 발주 건수
   receiveCount: number       // 해당 scope에서의 수주 건수
@@ -413,48 +414,59 @@ interface MemberState {
 
 // 회원 점수 시드 데이터 생성
 function generateInitialScoreRecords(): MemberScoreRecord[] {
+  // 기존 20명 + 박기성(user-001, 이번달 가입)
   const members = [
-    { id: "user-s01", nick: "하늘왕" },
-    { id: "user-s02", nick: "스카이킹" },
-    { id: "user-s03", nick: "번개호" },
-    { id: "user-s04", nick: "독수리" },
-    { id: "user-s05", nick: "철벽" },
-    { id: "user-s06", nick: "맹호" },
-    { id: "user-s07", nick: "거인" },
-    { id: "user-s08", nick: "천둥" },
-    { id: "user-s09", nick: "불꽃" },
-    { id: "user-s10", nick: "태풍" },
-    { id: "user-s11", nick: "사자" },
-    { id: "user-s12", nick: "용기사" },
-    { id: "user-s13", nick: "대포" },
-    { id: "user-s14", nick: "바위" },
-    { id: "user-s15", nick: "꺾이지않는마음" },
-    { id: "user-s16", nick: "연습" },
-    { id: "user-s17", nick: "배차장관리자" },
-    { id: "user-s18", nick: "사다리왕" },
-    { id: "user-s19", nick: "황소" },
-    { id: "user-s20", nick: "폭풍" },
+    { id: "user-s01", nick: "하늘왕", joinedAt: "2025-01-01T00:00:00.000Z" },
+    { id: "user-s02", nick: "스카이킹", joinedAt: "2025-01-02T00:00:00.000Z" },
+    { id: "user-s03", nick: "번개호", joinedAt: "2025-01-03T00:00:00.000Z" },
+    { id: "user-s04", nick: "독수리", joinedAt: "2025-01-04T00:00:00.000Z" },
+    { id: "user-s05", nick: "철벽", joinedAt: "2025-01-05T00:00:00.000Z" },
+    { id: "user-s06", nick: "맹호", joinedAt: "2025-01-06T00:00:00.000Z" },
+    { id: "user-s07", nick: "거인", joinedAt: "2025-01-07T00:00:00.000Z" },
+    { id: "user-s08", nick: "천둥", joinedAt: "2025-01-08T00:00:00.000Z" },
+    { id: "user-s09", nick: "불꽃", joinedAt: "2025-01-09T00:00:00.000Z" },
+    { id: "user-s10", nick: "태풍", joinedAt: "2025-01-10T00:00:00.000Z" },
+    { id: "user-s11", nick: "사자", joinedAt: "2025-01-11T00:00:00.000Z" },
+    { id: "user-s12", nick: "용기사", joinedAt: "2025-01-12T00:00:00.000Z" },
+    { id: "user-s13", nick: "대포", joinedAt: "2025-01-13T00:00:00.000Z" },
+    { id: "user-s14", nick: "바위", joinedAt: "2025-01-14T00:00:00.000Z" },
+    { id: "user-s15", nick: "꺾이지않는마음", joinedAt: "2025-01-15T00:00:00.000Z" },
+    { id: "user-s16", nick: "연습", joinedAt: "2025-01-16T00:00:00.000Z" },
+    { id: "user-s17", nick: "배차장관리자", joinedAt: "2025-01-17T00:00:00.000Z" },
+    { id: "user-s18", nick: "사다리왕", joinedAt: "2025-01-18T00:00:00.000Z" },
+    { id: "user-s19", nick: "황소", joinedAt: "2025-01-19T00:00:00.000Z" },
+    { id: "user-s20", nick: "폭풍", joinedAt: "2025-01-20T00:00:00.000Z" },
+    { id: "user-001", nick: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
   ]
-  const months = ["2025-11", "2025-12", "2026-01"]
+  // 이전달까지 + 이번달(2026-02)
+  const months = ["2025-11", "2025-12", "2026-01", "2026-02"]
   const scopes = ["global", "group-seed-test1"]
-  const seed = [7,3,12,5,9,2,15,8,1,11,6,14,4,10,13,16,0,17,19,18]
+  const seed = [7,3,12,5,9,2,15,8,1,11,6,14,4,10,13,16,0,17,19,18,20]
   const records: MemberScoreRecord[] = []
   let counter = 0
 
   for (const month of months) {
     for (const scope of scopes) {
       members.forEach((m, i) => {
+        // 해당 월 이전에 가입한 회원만 이전 달 데이터 생성
+        // 가입 월: "2026-02" 형태로 비교
+        const joinMonth = m.joinedAt.slice(0, 7)
+        if (month < joinMonth) return
+
+        // 이번달 가입한 회원은 가입 점수만 (활동 내역 아직 없음)
+        const isCurrentMonthJoin = (month === joinMonth && month === "2026-02")
+
         counter++
-        const s = seed[i]
+        const s = seed[i] ?? i
         const monthIdx = months.indexOf(month)
-        // 전체(global) 점수가 모임방 점수보다 높도록 설계
         const scopeMultiplier = scope === "global" ? 1.5 : 1.0
-        const orderCount = Math.round(((s * 3 + 2 + monthIdx * 4) % 20) * scopeMultiplier)
-        const receiveCount = Math.round(((s * 2 + 1 + monthIdx * 3) % 15) * scopeMultiplier)
-        const orderScore = orderCount * 2       // 발주 1건 = 2점
-        const receiveScore = receiveCount * 3   // 수주 1건 = 3점
-        const activityScore = Math.round(((s * 4 + 3 + monthIdx * 5) % 25) * scopeMultiplier)
-        const adj = i % 7 === 0 ? (monthIdx === 0 ? 5 : monthIdx === 1 ? -3 : 2) : 0
+
+        const orderCount = isCurrentMonthJoin ? 0 : Math.round(((s * 3 + 2 + monthIdx * 4) % 20) * scopeMultiplier)
+        const receiveCount = isCurrentMonthJoin ? 0 : Math.round(((s * 2 + 1 + monthIdx * 3) % 15) * scopeMultiplier)
+        const orderScore = orderCount * 2
+        const receiveScore = receiveCount * 3
+        const activityScore = isCurrentMonthJoin ? 0 : Math.round(((s * 4 + 3 + monthIdx * 5) % 25) * scopeMultiplier)
+        const adj = isCurrentMonthJoin ? 0 : (i % 7 === 0 ? (monthIdx === 0 ? 5 : monthIdx === 1 ? -3 : 2) : 0)
 
         records.push({
           id: `score-${counter}`,
@@ -462,6 +474,7 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
           nickname: m.nick,
           scope,
           month,
+          joinedAt: m.joinedAt,
           joinScore: 20,
           orderCount,
           receiveCount,
@@ -882,14 +895,14 @@ export const useMemberStore = create<MemberState>()(
     }),
     {
   name: "member-store",
-  version: 2,
+  version: 3,
   migrate: (persistedState: unknown, version: number) => {
-    const state = persistedState as Record<string, unknown>
-    if (version < 2) {
-      // v2: 점수 기록 데이터 주입
-      state.scoreRecords = initialScoreRecords
-    }
-    return state as MemberState
+  const state = persistedState as Record<string, unknown>
+  if (version < 3) {
+  // v3: joinedAt 추가 + 박기성 추가 + 2026-02 데이터 포함
+  state.scoreRecords = initialScoreRecords
+  }
+  return state as MemberState
   },
   }
   )
@@ -900,7 +913,7 @@ export type MemberCreateDTO = Omit<Member, "id" | "createdAt" | "lastLoginAt" | 
 export type MemberUpdateDTO = Partial<Omit<Member, "id" | "kakaoId" | "createdAt">>
 export type PaymentRequestCreateDTO = Omit<MembershipPaymentRequest, "id" | "status" | "requestedAt" | "memberName" | "memberPhone">
 
-// API 엔드포인트 매핑 (백엔드 연동 시 사용)
+// API 엔드포인트 매핑 (백���드 연동 시 사용)
 export const MEMBER_API_ENDPOINTS = {
   // 회원
   GET_MEMBERS: "/api/members",

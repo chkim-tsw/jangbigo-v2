@@ -46,7 +46,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   const { scoreAdjustments, addScoreAdjustment } = useGroupStore()
   const { getScoreRecordsByMonth, getAvailableMonths, scoreRecords } = useMemberStore()
 
-  const [selectedMonth, setSelectedMonth] = React.useState("2026-01")
+  const [selectedMonth, setSelectedMonth] = React.useState(getCurrentMonth())
   const [rankingTab, setRankingTab] = React.useState<"rank" | "expected" | "adjustment">("rank")
   const [showCriteriaPopup, setShowCriteriaPopup] = React.useState(false)
 
@@ -56,12 +56,18 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   const [adjAmount, setAdjAmount] = React.useState("")
   const [adjReason, setAdjReason] = React.useState("")
 
-  // 해당 모임방 scope의 월별 점수 데이터
+  // 해당 모임방 scope의 월별 점수 데이터 (group.id로 먼저 시도, 없으면 시드 그룹 fallback)
   const groupScope = group.id
-  const monthRecords = getScoreRecordsByMonth(groupScope, selectedMonth)
+  let monthRecords = getScoreRecordsByMonth(groupScope, selectedMonth)
+  if (monthRecords.length === 0 && groupScope !== "group-seed-test1") {
+    monthRecords = getScoreRecordsByMonth("group-seed-test1", selectedMonth)
+  }
 
   // 사용 가능한 월 목록 (모임방 scope)
-  const availableMonths = getAvailableMonths(groupScope)
+  let availableMonths = getAvailableMonths(groupScope)
+  if (availableMonths.length === 0 && groupScope !== "group-seed-test1") {
+    availableMonths = getAvailableMonths("group-seed-test1")
+  }
 
   // 전체 scope 점수도 함께 가져오기 (전체 발주/수주 표시용)
   const globalRecords = getScoreRecordsByMonth("global", selectedMonth)
@@ -84,11 +90,12 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
       if (b.globalOrderCount !== a.globalOrderCount) return b.globalOrderCount - a.globalOrderCount
       // 3. 전체 수주 개수 적은 순
       if (a.globalReceiveCount !== b.globalReceiveCount) return a.globalReceiveCount - b.globalReceiveCount
-      return 0
+      // 4. 동점이면 가입일시 빠른 순 (선착순)
+      return new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime()
     })
     .map((m, idx) => ({ ...m, rank: idx + 1 }))
 
-  const myRankData = rankedData.find((m) => m.memberId === "user-s01")
+  const myRankData = rankedData.find((m) => m.memberId === "user-001")
   const totalMembers = rankedData.length
 
   const adjSearchResults = adjSearchQuery
@@ -187,22 +194,22 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <table className="w-full text-sm">
                 <thead className="bg-muted sticky top-0">
                   <tr>
-                    <th className="py-3 px-2 text-center font-medium">순위</th>
-                    <th className="py-3 px-2 text-left font-medium">닉네임</th>
-                    <th className="py-3 px-2 text-right font-medium">가입</th>
-                    <th className="py-3 px-2 text-right font-medium">발주</th>
-                    <th className="py-3 px-2 text-right font-medium">수주</th>
-                    <th className="py-3 px-2 text-right font-medium">활동</th>
-                    <th className="py-3 px-2 text-right font-medium">조정</th>
-                    <th className="py-3 px-2 text-right font-medium">총점</th>
+                    <th className="py-3 px-1.5 text-center font-medium text-xs">순위</th>
+                    <th className="py-3 px-1.5 text-left font-medium text-xs">닉네임</th>
+                    <th className="py-3 px-1.5 text-center font-medium text-xs">가입일</th>
+                    <th className="py-3 px-1 text-right font-medium text-xs">발주</th>
+                    <th className="py-3 px-1 text-right font-medium text-xs">수주</th>
+                    <th className="py-3 px-1 text-right font-medium text-xs">활동</th>
+                    <th className="py-3 px-1 text-right font-medium text-xs">조정</th>
+                    <th className="py-3 px-1 text-right font-medium text-xs">총점</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rankedData.map((row) => {
-                    const isMe = row.memberId === "user-s01"
+                    const isMe = row.memberId === "user-001"
                     return (
                       <tr key={row.memberId} className={`border-b border-border ${isMe ? "bg-blue-50" : ""}`}>
-                        <td className="py-3 px-2 text-center">
+                        <td className="py-3 px-1.5 text-center text-xs">
                           {row.rank <= 3 ? (
                             <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold text-white ${
                               row.rank === 1 ? "bg-yellow-500" : row.rank === 2 ? "bg-gray-400" : "bg-amber-600"
@@ -213,17 +220,19 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                             row.rank
                           )}
                         </td>
-                        <td className="py-3 px-2 font-medium truncate max-w-[80px]">{row.nickname}</td>
-                        <td className="py-3 px-2 text-right text-muted-foreground">{row.joinScore}</td>
-                        <td className="py-3 px-2 text-right">{row.orderScore}</td>
-                        <td className="py-3 px-2 text-right">{row.receiveScore}</td>
-                        <td className="py-3 px-2 text-right">{row.activityScore}</td>
+                        <td className="py-3 px-1.5 font-medium truncate max-w-[70px] text-xs">{row.nickname}</td>
+                        <td className="py-3 px-1.5 text-center text-[11px] text-muted-foreground whitespace-nowrap">
+                          {new Date(row.joinedAt).toLocaleDateString("ko-KR", { year: "2-digit", month: "numeric", day: "numeric" })}
+                        </td>
+                        <td className="py-3 px-1 text-right text-xs">{row.orderScore}</td>
+                        <td className="py-3 px-1 text-right text-xs">{row.receiveScore}</td>
+                        <td className="py-3 px-1 text-right text-xs">{row.activityScore}</td>
                         <td
-                          className={`py-3 px-2 text-right ${row.adjustmentScore > 0 ? "text-green-600" : row.adjustmentScore < 0 ? "text-red-500" : ""}`}
+                          className={`py-3 px-1 text-right text-xs ${row.adjustmentScore > 0 ? "text-green-600" : row.adjustmentScore < 0 ? "text-red-500" : ""}`}
                         >
                           {row.adjustmentScore > 0 ? `+${row.adjustmentScore}` : row.adjustmentScore}
                         </td>
-                        <td className="py-3 px-2 text-right font-semibold">{row.totalScore}</td>
+                        <td className="py-3 px-1 text-right text-xs font-semibold">{row.totalScore}</td>
                       </tr>
                     )
                   })}
@@ -243,6 +252,14 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
             <p className="text-sm text-muted-foreground mt-1">/ 총 {totalMembers}명</p>
           </div>
           <div className="mt-4 space-y-3">
+            {myRankData && (
+              <div className="flex justify-between p-3 bg-card rounded-lg border border-border">
+                <span>모임방 가입일</span>
+                <span className="font-semibold text-sm">
+                  {new Date(myRankData.joinedAt).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" })}
+                </span>
+              </div>
+            )}
             {([
               { label: "가입 점수", value: myRankData?.joinScore || 20 },
               { label: "발주 점수", value: myRankData?.orderScore || 0, sub: `(${myRankData?.orderCount || 0}건)` },
@@ -435,7 +452,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                   <li>1. 총점</li>
                   <li>2. 전체 발주 개수 많은 회원</li>
                   <li>3. 전체 수주 개수 적은 회원</li>
-                  <li>4. 수주 개수가 같다면 동순위로 표시되며 선착순으로 수주 됩니다.</li>
+                  <li>4. 모임방 가입일시가 빠른 회원 (선착순)</li>
                 </ol>
               </div>
             </div>
