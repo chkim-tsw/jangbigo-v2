@@ -308,7 +308,7 @@ const initialSkyMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "isLo
   { memberId: "user-s02", nickname: "스카이킹", role: "manager", attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
   { memberId: "user-s03", nickname: "번개호", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "2.5톤", garage: "경기 성남", phone: "010-1234-0003", account: "우리 123-456-0003" },
   { memberId: "user-s04", nickname: "독수리", role: "member", attendanceStatus: "afternoon", equipment: "스카이", tonnage: "2.5톤", garage: "경기 수원", phone: "010-1234-0004", account: "하나 123-456-0004" },
-  { memberId: "user-s05", nickname: "철벽", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 마포", phone: "010-1234-0005", account: "국민 123-456-0005" },
+  { memberId: "user-s05", nickname: "철벽", role: "member", attendanceStatus: null, equipment: "스카이", tonnage: "3.5톤", garage: "서울 ���포", phone: "010-1234-0005", account: "국민 123-456-0005" },
   { memberId: "user-s06", nickname: "맹호", role: "manager", attendanceStatus: "full_day", equipment: "스카이", tonnage: "3.5톤", garage: "인천 남동", phone: "010-1234-0006", account: "신한 123-456-0006" },
   { memberId: "user-s07", nickname: "거인", role: "member", attendanceStatus: "morning_standby", equipment: "스카이", tonnage: "3.5톤", garage: "경기 안양", phone: "010-1234-0007", account: "우리 123-456-0007" },
   { memberId: "user-s08", nickname: "천둥", role: "member", attendanceStatus: "full_day", equipment: "스카이", tonnage: "5톤", garage: "서울 구로", phone: "010-1234-0008", account: "하나 123-456-0008" },
@@ -335,7 +335,28 @@ const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "i
 ]
 const initialScoreAdjustments: GroupScoreAdjustment[] = []
 const initialJoinRequests: GroupJoinRequest[] = []
-const initialLocations: GroupMemberLocation[] = []
+const initialLocations: GroupMemberLocation[] = [
+  { id: "loc-s01", groupId: SEED_GROUP_ID, memberId: "user-s01", nickname: "하늘왕", avatar: "하", latitude: 37.5172, longitude: 127.0473, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s02", groupId: SEED_GROUP_ID, memberId: "user-s02", nickname: "스카이킹", avatar: "스", latitude: 37.5145, longitude: 127.1050, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s03", groupId: SEED_GROUP_ID, memberId: "user-s03", nickname: "번개호", avatar: "번", latitude: 37.4020, longitude: 127.1086, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s04", groupId: SEED_GROUP_ID, memberId: "user-s04", nickname: "독수리", avatar: "독", latitude: 37.2636, longitude: 127.0286, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s05", groupId: SEED_GROUP_ID, memberId: "user-s05", nickname: "철벽", avatar: "철", latitude: 37.5538, longitude: 126.9107, isSharing: false, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s06", groupId: SEED_GROUP_ID, memberId: "user-s06", nickname: "맹호", avatar: "맹", latitude: 37.4488, longitude: 126.7010, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s07", groupId: SEED_GROUP_ID, memberId: "user-s07", nickname: "거인", avatar: "거", latitude: 37.3943, longitude: 126.9568, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s08", groupId: SEED_GROUP_ID, memberId: "user-s08", nickname: "천둥", avatar: "천", latitude: 37.4954, longitude: 126.8876, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s09", groupId: SEED_GROUP_ID, memberId: "user-s09", nickname: "불꽃", avatar: "불", latitude: 37.5036, longitude: 126.7660, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s10", groupId: SEED_GROUP_ID, memberId: "user-s10", nickname: "태풍", avatar: "태", latitude: 37.4784, longitude: 126.8642, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s11", groupId: SEED_GROUP_ID, memberId: "user-s11", nickname: "사자", avatar: "사", latitude: 37.5264, longitude: 126.8963, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s12", groupId: SEED_GROUP_ID, memberId: "user-s12", nickname: "용기사", avatar: "용", latitude: 37.1994, longitude: 127.0748, isSharing: false, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s13", groupId: SEED_GROUP_ID, memberId: "user-s13", nickname: "대포", avatar: "대", latitude: 37.2411, longitude: 127.1776, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s14", groupId: SEED_GROUP_ID, memberId: "user-s14", nickname: "바위", avatar: "바", latitude: 37.4563, longitude: 126.6732, isSharing: false, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s15", groupId: SEED_GROUP_ID, memberId: "user-s15", nickname: "꺾이지않는마음", avatar: "꺾", latitude: 37.5614, longitude: 127.0368, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s16", groupId: SEED_GROUP_ID, memberId: "user-s16", nickname: "연습", avatar: "연", latitude: 37.6584, longitude: 126.8320, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s17", groupId: SEED_GROUP_ID, memberId: "user-s17", nickname: "배차장관리자", avatar: "배", latitude: 37.5509, longitude: 126.8497, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s18", groupId: SEED_GROUP_ID, memberId: "user-s18", nickname: "사다리왕", avatar: "사", latitude: 37.7593, longitude: 126.7753, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s19", groupId: SEED_GROUP_ID, memberId: "user-s19", nickname: "황소", avatar: "황", latitude: 37.5124, longitude: 126.9395, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+  { id: "loc-s20", groupId: SEED_GROUP_ID, memberId: "user-s20", nickname: "폭풍", avatar: "폭", latitude: 37.7381, longitude: 127.0337, isSharing: true, lastUpdatedAt: new Date().toISOString() },
+]
 const initialOrderHistory: GroupOrderHistory[] = []
 const initialEventAlerts: GroupEventAlert[] = []
 
@@ -401,6 +422,10 @@ interface GroupStore {
 
   // 점호
   updateAttendance: (groupId: string, memberId: string, status: AttendanceStatus) => void
+
+  // 위치
+  updateMemberLocation: (groupId: string, memberId: string, nickname: string, avatar: string, lat: number, lng: number) => void
+  setMemberLocationSharing: (groupId: string, memberId: string, isSharing: boolean) => void
 
   // 유틸
   getMyGroupIds: (memberId: string) => string[]
@@ -645,16 +670,54 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 
   updateAttendance: (groupId, memberId, status) => {
+  set((state) => ({
+  skyMembers: state.skyMembers.map((m) =>
+  m.memberId === memberId ? { ...m, attendanceStatus: status } : m
+  ),
+  ladderMembers: state.ladderMembers.map((m) =>
+  m.memberId === memberId ? { ...m, attendanceStatus: status } : m
+  ),
+  }))
+  },
+
+  updateMemberLocation: (groupId, memberId, nickname, avatar, lat, lng) => {
+    // 한국 영역 체크 (대략 33~39N, 124~132E)
+    if (lat < 33 || lat > 39 || lng < 124 || lng > 132) return
+    set((state) => {
+      const exists = state.locations.some((l) => l.groupId === groupId && l.memberId === memberId)
+      if (exists) {
+        return {
+          locations: state.locations.map((l) =>
+            l.groupId === groupId && l.memberId === memberId
+              ? { ...l, latitude: lat, longitude: lng, lastUpdatedAt: new Date().toISOString() }
+              : l
+          ),
+        }
+      }
+      return {
+        locations: [...state.locations, {
+          id: `loc-${Date.now()}`,
+          groupId,
+          memberId,
+          nickname,
+          avatar,
+          latitude: lat,
+          longitude: lng,
+          isSharing: true,
+          lastUpdatedAt: new Date().toISOString(),
+        }],
+      }
+    })
+  },
+
+  setMemberLocationSharing: (groupId, memberId, isSharing) => {
     set((state) => ({
-      skyMembers: state.skyMembers.map((m) =>
-        m.memberId === memberId ? { ...m, attendanceStatus: status } : m
-      ),
-      ladderMembers: state.ladderMembers.map((m) =>
-        m.memberId === memberId ? { ...m, attendanceStatus: status } : m
+      locations: state.locations.map((l) =>
+        l.groupId === groupId && l.memberId === memberId ? { ...l, isSharing } : l
       ),
     }))
   },
-
+  
   getMyGroupIds: (memberId) => {
     return get().myGroups
       .filter((g) => g.leaderId === memberId || g.members?.some((m) => m.memberId === memberId))
