@@ -9,7 +9,7 @@
 
 | Store 파일 | localStorage 키 | 저장 데이터 |
 |------------|-----------------|------------|
-| `lib/group-store.ts` | `group-store` | 모임방, 가입 요청, 공지사항 |
+| `lib/group-store.ts` | `group-store` | 모임방, 가입 요청, 공지사항, 회원(sky/ladder), 위치, 점수조정 |
 | `lib/vehicle-store.ts` | `vehicle-store` | 차량 정보, 사진(base64) |
 | `lib/order-store.ts` | `order-store` | 발주/수주, 작업일지, 사진 |
 | `lib/cash-store.ts` | `cash-store` | 캐시 충전/차감 내역 |
@@ -171,7 +171,7 @@ lib/
 
 ### 1. 인증 (Authentication) - SNS + 전화번호 기반 회원 통합
 
-> **핵심 원칙**: 전화번호가 회원 통합 키. 같은 전화번호 = 같은 회원.
+> **핵심 원칙**: 전화번호가 회원 통합 키. 같은 전화번�� = 같은 회원.
 
 | 기능 | 서비스 | 메서드 | API 엔드포인트 |
 |------|--------|--------|---------------|
@@ -915,7 +915,7 @@ GET    /api/cash/balance              # 잔액 조회
 POST   /api/cash/charge               # 충전 요청
 POST   /api/cash/withdraw             # 출금 요청
 GET    /api/cash/transactions         # 거래내역
-POST   /api/cash/holds                # 수주홀드 생성 (수수료 차감)
+POST   /api/cash/holds                # 수주홀드 생성 (수���료 차감)
 DELETE /api/cash/holds/:id            # 수주홀드 해제
 POST   /api/cash/holds/:id/confirm    # 수주홀드 확정
 POST   /api/cash/holds/orderer        # 발주홀드 생성 (작업 완료 시 받을 수수료)
@@ -976,9 +976,10 @@ PUT    /api/groups/:id/announcements/:annId/pin    # 공지 고정/해제
 GET    /api/groups/:id/matching-rules             # 매칭 규칙 조회
 PUT    /api/groups/:id/matching-rules             # 매칭 규칙 수정 (방장/운영자)
 
-# 순위표
-GET    /api/groups/:id/rankings?equipment=sky&tonnage=1톤  # 순위 조회
+# 순위표 (MemberScoreRecord 기반)
+GET    /api/groups/:id/rankings?month=2026-01              # 순위 조회 (scope=groupId, month 기준)
 GET    /api/groups/:id/rankings/expected                    # 예상배차 조회
+GET    /api/groups/:id/rankings/months                      # 사용 가능 월 목록
 
 # 점수 조정
 GET    /api/groups/:id/score-adjustments          # 점수 조정 이력
@@ -1088,7 +1089,7 @@ POST   /api/policies/calculate-refund       # 환불금액 계산
 
 ### 1단계: 핵심 인프라
 1. **인증 시스템** (AuthService)
-   - JWT 토큰 기반 인증
+   - JWT ���큰 기반 인증
    - 세션 관리
    
 2. **사용자 관리** (UserService)
@@ -1186,6 +1187,21 @@ work_photos (id, work_day_id, type, url, created_at)
 work_confirmations (id, work_day_id, signature_data, signed_at)
 activity_logs (id, order_id, type, message, created_at)
 
+-- 회원 점수 기록 (모임방 순위 대체)
+member_score_records (id, member_id, nickname, name, scope, month, joined_at,
+                      join_score, order_count, receive_count, order_score, receive_score,
+                      activity_score, adjustment_score, created_at)
+  -- UNIQUE (member_id, scope, month)
+  -- scope: 'global' 또는 group_id
+  -- INDEX (scope, month)
+
+-- 모임방 회원 (Group.members 배열 정규화)
+group_members (id, group_id, member_id, nickname, name, role, joined_at,
+               is_location_sharing, attendance_status, equipment, tonnage,
+               garage, phone, account, vehicles_json)
+  -- UNIQUE (group_id, member_id)
+  -- INDEX (group_id, equipment, tonnage)
+
 -- 알림
 notifications (id, user_id, type, title, message, is_read, created_at)
 push_tokens (user_id, token, platform, created_at)
@@ -1240,7 +1256,9 @@ POST   /api/admin/cash/holds/:id/complete   # 홀드 캐시 정산
 | 데이터 소스 | 파일 | 사용 위치 |
 |------------|------|----------|
 | 회원 데이터 | `lib/member-store.ts` | 인증, 프로필, 발주/수주, 포인트, 정회원 관리 |
+| 회원 점수 기록 | `lib/member-store.ts` (MemberScoreRecord) | 모임방 순위, 전역 점수, 조정 점수 |
 | 인증 상태 | `lib/auth-store.ts` | 로그인, 세션, 권한 체크 |
+| 모임방 데이터 | `lib/group-store.ts` | 모임방 CRUD, 회원관리, 점호, 위치, 가입신청 |
 | 스카이 단가표 | `lib/price-store.ts` | 발주화면, 관리자 단가표, 수수료 계산 |
 | 사다리 단가표 | `lib/price-store.ts` | 발주화면, 관리자 단가표, 수수료 계산 |
 | 수수료 설정 | `lib/price-store.ts` | 매칭 수수료, 결제 처리 |
@@ -1253,6 +1271,18 @@ POST   /api/admin/cash/holds/:id/complete   # 홀드 캐시 정산
 
 | 날짜 | 변경 내용 |
 |------|----------|
+| 2026-02-08 | **모임방/회원 시스템 고도화 + 문서 동기화** |
+| - | GroupMember에 `name`, `equipment`, `tonnage`, `garage`, `phone`, `account` 필드 추가 (실명/장비/연락처 등 직접 관리) |
+| - | GroupVehicle 타입 추가 (`tonnage`, `number`, `isMain`) |
+| - | GroupRanking을 MemberScoreRecord로 대체 (member-store에서 scope+month 기반 통합 관리) |
+| - | MemberScoreRecord: `joinScore`, `orderScore`, `receiveScore`, `activityScore`, `adjustmentScore` 기반 순위 산출 |
+| - | GroupJoinRequest에 `vehicles: JoinRequestVehicle[]` 추가 (가입 시 차량 지정) |
+| - | JoinRequestVehicle 타입 추가 (`vehicleId`, `plateNumber`, `equipmentType`, `equipmentLabel`, `tonnage`) |
+| - | GroupMemberLocation에 `avatar` 필드 추가 |
+| - | Group에 `members: GroupMember[]`, `bankInfo: GroupBankInfo` 직접 포함 |
+| - | GroupStore에 `skyMembers`/`ladderMembers` 글로벌 배열 추가 (장비유형별 회원 빠른 조회) |
+| - | GroupStore에 `getMyGroupIds()`, `getPendingRequestCount()` 유틸 메서드 추가 |
+| - | 순위 API를 MemberScoreRecord 기반으로 변경 (`GET /api/groups/:id/rankings?month=`) |
 | 2026-02-07 | **모임방(Group) 시스템 전면 설계 + ERD 추가 + 스토어 분리** |
 | - | ERD에 모임방 관련 엔티티 12개 추가 (Group, GroupMember, GroupAnnouncement, GroupMatchingRule, GroupRanking, GroupScoreAdjustment, GroupAttendance, GroupJoinRequest, GroupMemberLocation, GroupOrderHistory, GroupEventAlert, GroupBankInfo) |
 | - | `lib/group-store.ts` Zustand 스토어 생성 (모든 하드코딩 데이터 이관) |
@@ -1351,10 +1381,11 @@ POST   /api/admin/cash/holds/:id/complete   # 홀드 캐시 정산
 
 | 스토어 | 파일 | 역할 | 관리 데이터 |
 |--------|------|------|-------------|
-| **MemberStore** | `lib/member-store.ts` | 회원 중앙 관리 | 회원정보, 정회원, 사업자, 계좌 |
+| **MemberStore** | `lib/member-store.ts` | 회원 중앙 관리 | 회원정보, 정회원, 사업자, 계좌, 점수기록(MemberScoreRecord) |
 | **AuthStore** | `lib/auth-store.ts` | 인증 상태 관리 | 로그인, 세션, 권한 |
 | **CashStore** | `lib/cash-store.ts` | 포인트 관리 | 캐시, 홀드, 충전, 출금 |
 | **OrderStore** | `lib/order-store.ts` | 발주/수주 관리 | 발주, 매칭, 작업 |
+| **GroupStore** | `lib/group-store.ts` | 모임방 관리 | 모임방, 회원(sky/ladder별), 가입신청, 공지, 매칭규칙, 위치, 점수조정 |
 
 ### 스토어 연동 흐름
 
@@ -1365,16 +1396,17 @@ POST   /api/admin/cash/holds/:id/complete   # 홀드 캐시 정산
 │  - SNS 계정 연결 관리 (snsAccounts[])                             │
 │  - 전화번호 기반 회원 통합                                         │
 │  - 정회원 신청/관리, 사업자/계좌 정보                               │
+│  - MemberScoreRecord (scope별 점수 관리)                          │
 └───────────────┬─────────────────────────────────────────────────┘
                 │ 회원 ID + 전화번호 기반 연동
-    ┌───────────┼───────────┬───────────────────┐
-    ▼           ▼           ▼                   ▼
-┌──────────┐ ┌────────┐ ┌────────────┐    ┌────────────┐
-│AuthStore  │ │CashStore│ │ OrderStore │    │ 기타 활동  │
-│- SNS OAuth│ │- 포인트 │ │ - 발주/수주│    │ - 일정관리 │
-│- 전화인증 │ │- 홀드  │ │ - 매칭    │    │ - 알림    │
-│- 회원통합 │ │        │ │           │    │           │
-└──────────┘ └────────┘ └────────────┘    └────────────┘
+    ┌───────────┼───────────┬─────────────────┬─────────────────┐
+    ▼           ▼           ▼                 ▼                 ▼
+┌──────────┐ ┌────────┐ ┌────────────┐ ┌────────────┐   ┌────────────┐
+│AuthStore  │ │CashStore│ │ OrderStore │ │ GroupStore │   │ 기타 활동  │
+│- SNS OAuth│ │- 포인트 │ │ - 발주/수주│ │ - 모임방   │   │ - 일정관리 │
+│- 전화인증 │ │- 홀드  │ │ - 매칭    │ │ - 회원관리 │   │ - 알림    │
+│- 회원통합 │ │        │ │           │ │ - 순위/점수│   │           │
+└──────────┘ └────────┘ └────────────┘ └────────────┘   └────────────┘
 ```
 
 ### API 연동 준비 상태 체크리스트
@@ -1391,13 +1423,18 @@ POST   /api/admin/cash/holds/:id/complete   # 홀드 캐시 정산
 | 발주 등록/조회 | OrderStore | ✅ | `registerOrder()`, `getOrderById()` |
 | 매칭 신청/승인 | OrderStore | ✅ | `requestMatching()`, `approveMatching()` |
 | 작업 관리 | OrderStore | ✅ | 작업일정, 사진, 확인서 |
+| 모임방 CRUD | GroupStore | ✅ | `createGroup()`, `updateGroup()`, `deleteGroup()` |
+| 모임방 회원 관리 | GroupStore | ✅ | `approveJoinRequest()`, `removeMember()`, `updateMemberRole()` |
+| 모임방 순위 | MemberStore | ✅ | `getScoreRecordsByMonth()`, `updateScoreAdjustment()` |
+| 모임방 점호/위치 | GroupStore | ✅ | `updateAttendance()`, `updateMemberLocation()` |
 
 ### 백엔드 연동 순서 권장
 
 1. **회원/인증** - MemberStore + AuthStore API 연동
 2. **포인트** - CashStore API 연동 (결제 PG 포함)
 3. **발주/매칭** - OrderStore API 연동
-4. **부가기능** - 알림, 일정, 단가표 등
+4. **모임방** - GroupStore + MemberScoreRecord API 연동
+5. **부가기능** - 알림, 일정, 단가표 등
 
 ---
 
@@ -1519,5 +1556,5 @@ const validateFee = async (orderData) => {
 | `lib/services/price-service.ts` | 통합 서비스 | `calculateSkyFee()`, `calculateLadderFee()` (발주 시 수수료 산출 내역 포함) |
 | `components/order/order-tab.tsx` | 발주 등록 UI | PriceService 호출 (발주 결제 팝업에 수수료 산출 내역 표시) |
 | `components/schedule/schedule-tab.tsx` | 작업 수정 UI | `calculateScheduleAddFee` 호출 (수수료 변동 + 산출 근거 표시, orderId 기반) |
-| `app/api/orders/validate-fee/route.ts` | 서버 검증 API | 결제 전 필수 호출 |
+| `app/api/orders/validate-fee/route.ts` | 서버 검��� API | 결제 전 필수 호출 |
 | `components/profile/profile-tab.tsx` | 관리자 화면 | 단가표/수수료 조회 |

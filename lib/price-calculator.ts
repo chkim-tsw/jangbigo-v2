@@ -3,7 +3,7 @@
 export const skyPriceTable = [
   { ton: "1톤", lengths: [16, 18, 20, 21], basic: 30, halfDay: 40, hour5: 50, fullDay: 60, extraHour: 10, monthly: 1200 },
   { ton: "2.5톤", lengths: [22, 24, 25], basic: 30, halfDay: 40, hour5: 50, fullDay: 60, extraHour: 10, monthly: 1200 },
-  { ton: "3.5톤", lengths: [28, 30, 32, 35], basic: 30, halfDay: 40, hour5: 50, fullDay: 60, extraHour: 10, monthly: 1200 },
+  { ton: "3.5톤", lengths: [26, 28, 30, 32, 34], basic: 30, halfDay: 40, hour5: 50, fullDay: 60, extraHour: 10, monthly: 1200 },
   { ton: "5톤", lengths: [38, 40, 45], basic: 40, halfDay: 50, hour5: 60, fullDay: 70, extraHour: 10, monthly: 1400 },
   { ton: "5톤", lengths: [50, 54], basic: 50, halfDay: 70, hour5: 100, fullDay: 100, extraHour: 15, monthly: 1700 }, // 5시간 = 하루요금
   { ton: "18톤", lengths: [58, 60], basic: 90, halfDay: 90, hour5: 120, fullDay: 120, extraHour: 20, monthly: 2000 }, // 5시간 = 하루요금
@@ -254,7 +254,7 @@ export const skyPriceGradeTable = [
     halfDay: { maxOld: 349999, maxMid: 399999 }, 
     hour5: { maxOld: 449999, maxMid: 499999 }, 
     fullDay: { maxOld: 549999, maxMid: 599999 } },
-  { ton: "3.5톤", lengths: [28, 30, 32, 35], 
+  { ton: "3.5톤", lengths: [26, 28, 30, 32, 34], 
     basic: { maxOld: 249999, maxMid: 299999 }, 
     halfDay: { maxOld: 349999, maxMid: 399999 }, 
     hour5: { maxOld: 449999, maxMid: 499999 }, 

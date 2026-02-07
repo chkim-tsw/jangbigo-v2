@@ -221,7 +221,7 @@
 | `memberId` | `string` | **FK -> Member.id** | 소유자 회원 ID |
 | `type` | `enum` | NOT NULL | 장비 유형: `"sky"` \| `"ladder"` \| `"crane"` \| `"forklift"` |
 | `name` | `string` | NOT NULL | 장비명 (예: `"25톤 스카이"`) |
-| `vehicleNumber` | `string` | NOT NULL | 차량번호 (예: `"12가 3456"`) |
+| `vehicleNumber` | `string` | NOT NULL | ���량번호 (예: `"12가 3456"`) |
 | `capacity` | `string` | | 용량/톤수 (예: `"25톤"`) |
 | `manufacturingYear` | `number` | | 제조년도 |
 | `isActive` | `boolean` | NOT NULL, DEFAULT `true` | 활성화 여부 |
@@ -788,6 +788,8 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 | `useAttendance` | `boolean` | DEFAULT true | 점호 사용 여부 |
 | `useLocation` | `boolean` | DEFAULT true | 위치공유 사용 여부 |
 | `attendanceTime` | `string` | DEFAULT `"08:00"` | 점호 마감 시간 |
+| `bankInfo` | `jsonb` | | 회비계좌 정보 (GroupBankInfo, 선택) |
+| `members` | `jsonb[]` | | 소속 회원 목록 (GroupMember[], Group 내 직접 포함) |
 
 #### 3.1.1 GroupBankInfo (모임방 회비계좌) - Group 1:1
 
@@ -812,13 +814,27 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 | `groupId` | `string` | **FK -> Group.id**, NOT NULL | 모임방 ID |
 | `memberId` | `string` | **FK -> Member.id**, NOT NULL | 장비고 회원 ID |
 | `nickname` | `string` | NOT NULL | 모임방 내 활동 닉네임 |
+| `name` | `string` | NOT NULL | 실명 (Member.name과 동일) |
 | `role` | `enum` | NOT NULL, DEFAULT `"member"` | 역할: `"leader"` (방장) \| `"manager"` (운영자) \| `"member"` (일반) |
 | `joinedAt` | `datetime` | NOT NULL | 가입일시 |
 | `isLocationSharing` | `boolean` | DEFAULT false | 위치 공유 ON/OFF |
 | `attendanceStatus` | `enum` | | 점호 상태: `"full_day"` \| `"morning"` \| `"afternoon"` \| `"morning_standby"` \| `"afternoon_standby"` \| `"day_standby"` \| `"monthly"` \| `"off"` \| `null` (미점호) |
-| `vehicles` | `jsonb[]` | | 등록 차량 목록: `[{tonnage, number, isMain}]` |
+| `equipment` | `string` | NOT NULL | 장비 유형: `"스카이"` \| `"사다리"` \| `"스카이&사다리"` |
+| `tonnage` | `string` | NOT NULL | 톤수 (예: `"1톤"`, `"2.5톤"`, `"5톤"`, `"굴절"`) |
+| `garage` | `string` | | 차고지 위치 (예: `"서울 강남"`) |
+| `phone` | `string` | | 연락처 |
+| `account` | `string` | | 계좌 정보 (예: `"국민 123-456-0001"`) |
+| `vehicles` | `jsonb[]` | | 등록 차량 목록 (GroupVehicle 참조) |
 
 **UNIQUE 제약: `(groupId, memberId)`** - 같은 모임방에 중복 가입 불가
+
+#### 3.2.1 GroupVehicle (모임방 회원 차량)
+
+| 컬럼명 | 타입 | 설명 |
+|--------|------|------|
+| `tonnage` | `string` | 톤수 (예: `"1톤"`, `"5톤"`) |
+| `number` | `string` | 차량번호 |
+| `isMain` | `boolean` | 대표 차량 여부 |
 
 ---
 
@@ -856,7 +872,7 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 | `designatedDispatch` | `boolean` | DEFAULT true | 지명배차 허용 |
 | `middlePriceAllowed` | `boolean` | DEFAULT true | 중단가 허용 |
 | `oldPriceAllowed` | `boolean` | DEFAULT false | 구단가 허용 |
-| `multiVehicleLimit` | `number` | DEFAULT 3 | 복수차량 대수 제한 |
+| `multiVehicleLimit` | `number` | DEFAULT 3 | ��수차량 대수 제한 |
 | `multiVehicleScoring` | `enum` | DEFAULT `"shared"` | 복수차량 점수: `"shared"` (공통적립) \| `"separate"` (개별적립) |
 | `useCashPoint` | `boolean` | DEFAULT true | 캐시포인트 사용 |
 | `eventAlert` | `boolean` | DEFAULT true | 이벤트알림 사용 |
@@ -867,29 +883,45 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 
 ---
 
-### 3.5 GroupRanking (모임방 순위)
+### 3.5 MemberScoreRecord (회원 점수 기록) - GroupRanking 대체
 
-> 회원별 순위 정보 (매칭기간마다 갱신)
+> `lib/member-store.ts` - 회원별 점수 기록. 모임방 순위(GroupRanking)를 대체하여 scope 기반으로 전역/모임방별 점수를 통합 관리
 
 | 컬럼명 | 타입 | 제약조건 | 설명 |
 |--------|------|----------|------|
-| `id` | `string` | **PK** | 순위 ID |
-| `groupId` | `string` | **FK -> Group.id**, NOT NULL | 모임방 ID |
+| `id` | `string` | **PK** | 점수 기록 ID |
 | `memberId` | `string` | **FK -> Member.id**, NOT NULL | 회원 ID |
 | `nickname` | `string` | NOT NULL | 닉네임 |
-| `equipment` | `enum` | NOT NULL | 장비: `"sky"` \| `"ladder"` |
-| `tonnage` | `string` | NOT NULL | 톤수 (예: "1톤", "2톤", "3.5톤", "5톤이상", "굴절") |
-| `vehicleNumber` | `string` | | 차량번호 |
-| `lastMonthOrders` | `number` | DEFAULT 0 | 전월 발주 건수 |
-| `lastMonthReceived` | `number` | DEFAULT 0 | 전월 수주 건수 |
-| `activityScore` | `number` | DEFAULT 0 | 활동 점수 |
-| `adjustmentScore` | `number` | DEFAULT 0 | 조정 점수 |
-| `totalScore` | `number` | DEFAULT 0 | 총 점수 (활동 + 조정) |
-| `rank` | `number` | | 현재 순위 |
-| `periodStart` | `datetime` | NOT NULL | 집계 시작일 |
-| `periodEnd` | `datetime` | NOT NULL | 집계 종료일 |
+| `name` | `string` | NOT NULL | 실명 |
+| `scope` | `string` | NOT NULL | 범위: `"global"` (장비고 전체) 또는 groupId (예: `"group-seed-test1"`) |
+| `month` | `string` | NOT NULL | 집계 월: `"2026-01"` 형태 |
+| `joinedAt` | `datetime` | NOT NULL | 모임방 가입 일시 (동점 시 가입 선착순 결정용) |
+| `joinScore` | `number` | DEFAULT 20 | 가입 점수 (최초 20점) |
+| `orderCount` | `number` | DEFAULT 0 | 해당 scope에서의 발주 건수 |
+| `receiveCount` | `number` | DEFAULT 0 | 해당 scope에서의 수주 건수 |
+| `orderScore` | `number` | DEFAULT 0 | 발주 점수 (발주 건수 기반 산출) |
+| `receiveScore` | `number` | DEFAULT 0 | 수주 점수 (수주 건수 기반 산출) |
+| `activityScore` | `number` | DEFAULT 0 | 활동 점수 (출석, 참여 등) |
+| `adjustmentScore` | `number` | DEFAULT 0 | 관리자 조정 점수 |
+| `createdAt` | `datetime` | NOT NULL | 기록 생성일시 |
 
-**UNIQUE 제약: `(groupId, memberId, equipment, periodStart)`**
+**UNIQUE 제약: `(memberId, scope, month)`** - 회원+범위+월 기준 유니크
+
+**scope 설명:**
+- `"global"`: 장비고 전체 발주/수주 점수 (모임방 무관)
+- `"group-xxx"`: 특정 모임방 내 점수 (모임방별 순위에 사용)
+
+**총 점수 계산:**
+```
+totalScore = joinScore + orderScore + receiveScore + activityScore + adjustmentScore
+```
+
+**관련 Store 메서드:**
+- `getScoreRecords(memberId, scope)` - 회원별 점수 조회
+- `getScoreRecordsByMonth(scope, month)` - 월별/scope별 순위 목록
+- `getAvailableMonths(scope)` - 해당 scope의 사용 가능 월 목록
+- `addScoreRecord(record)` - 점수 기록 추가
+- `updateScoreAdjustment(recordId, adjustment)` - 조정 점수 업데이트
 
 ---
 
@@ -935,11 +967,22 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 | `applicantPhone` | `string` | NOT NULL | 신청자 전화번호 |
 | `equipment` | `string` | NOT NULL | 보유 장비 (예: "스카이", "사다리", "스카이&사다리") |
 | `tonnage` | `string` | NOT NULL | 톤수 |
+| `vehicles` | `jsonb[]` | | 가입 시 지정한 차량 목록 (JoinRequestVehicle 참조) |
 | `message` | `string` | | 가입 인사 메시지 |
 | `status` | `enum` | NOT NULL, DEFAULT `"pending"` | 상태: `"pending"` (대기) \| `"approved"` (승인) \| `"rejected"` (거절) |
 | `processedBy` | `string` | FK -> Member.id | 처리한 관리자 ID |
 | `processedAt` | `datetime` | | 처리일시 |
 | `createdAt` | `datetime` | NOT NULL | 신청일시 |
+
+#### 3.8.1 JoinRequestVehicle (가입 신청 차량)
+
+| 컬럼명 | 타입 | 설명 |
+|--------|------|------|
+| `vehicleId` | `string?` | 기존 장비 ID (선택) |
+| `plateNumber` | `string` | 차량번호 |
+| `equipmentType` | `enum` | 장비 유형: `"sky"` \| `"ladder"` |
+| `equipmentLabel` | `string` | 장비 표시명 (예: `"스카이"`, `"사다리"`) |
+| `tonnage` | `string` | 톤수 |
 
 ---
 
@@ -953,6 +996,7 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 | `groupId` | `string` | **FK -> Group.id**, NOT NULL | 모임방 ID |
 | `memberId` | `string` | **FK -> Member.id**, NOT NULL | 회원 ID |
 | `nickname` | `string` | NOT NULL | 닉네임 |
+| `avatar` | `string` | NOT NULL | 아바타 (닉네임 첫 글자 등) |
 | `latitude` | `number` | NOT NULL | 위도 |
 | `longitude` | `number` | NOT NULL | 경도 |
 | `isSharing` | `boolean` | DEFAULT true | 공유 상태 |
@@ -1010,11 +1054,16 @@ DepositRequest ── AdminChargeLog (FK)        입금 요청 ↔ 관리자 처
 Member (1) ──── (N) GroupMember ──── (N) Group (1)
                      │
                      │  M:N 관계 (한 회원이 여러 모임방, 한 모임방에 여러 회원)
+                     │  Group.members[] 배열로 직접 포함
+                     │
+Member (1) ──── (N) MemberScoreRecord     회원별 scope+월 기반 점수 기록 (순위 산출)
+                     │
+                     │  scope: "global" 또는 groupId
                      │
 Group (1) ────── (1) GroupMatchingRule
-Group (1) ────── (1) GroupBankInfo
+Group (1) ────── (1) GroupBankInfo        (Group.bankInfo에 JSON으로 포함)
 Group (1) ────── (N) GroupAnnouncement
-Group (1) ────── (N) GroupRanking
+Group (1) ────── (N) MemberScoreRecord    (scope = groupId로 필터)
 Group (1) ────── (N) GroupScoreAdjustment
 Group (1) ────── (N) GroupAttendance
 Group (1) ────── (N) GroupJoinRequest
@@ -1119,8 +1168,10 @@ Group (1) ────── (N) GroupEventAlert
 | GroupMember | `(groupId, memberId)` UNIQUE | 모임방별 회원 조회 |
 | GroupMember | `memberId` | 내가 가입한 모임방 목록 |
 | GroupMember | `groupId, role` | 모임방 관리자 목록 |
+| GroupMember | `groupId, equipment, tonnage` | 장비/톤수별 회원 필터 |
 | GroupAnnouncement | `groupId, isPinned, createdAt` | 공지사항 목록 (고정 우선) |
-| GroupRanking | `groupId, equipment, tonnage` | 장비/톤수별 순위 조회 |
+| MemberScoreRecord | `(memberId, scope, month)` UNIQUE | 회원+범위+월별 점수 조회 |
+| MemberScoreRecord | `scope, month` | 모임방별/월별 순위 목록 |
 | GroupAttendance | `(groupId, memberId, date)` UNIQUE | 일별 점호 기록 |
 | GroupJoinRequest | `groupId, status` | 모임방별 대기 신청 목록 |
 | GroupMemberLocation | `groupId, isSharing` | 위치 공유 중인 회원 |
