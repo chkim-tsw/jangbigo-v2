@@ -155,13 +155,9 @@ export function GroupLocation({ group, onBack, globalLocationEnabled, locationEn
   const { locations } = useGroupStore()
   const [locationSharingOn, setLocationSharingOn] = useState(true)
 
-  // 해당 그룹의 위치 데이터 조회 (그룹 ID 매칭 + 전체 시드 데이터 포함)
+  // 해당 그룹의 위치 데이터만 조회 (해당 group.id에 속한 회원만 표시)
   const groupLocations = locations.filter((m) => m.groupId === group.id && m.isSharing)
-  // 시드 그룹 위치는 항상 포함 (기존 그룹과 시드 그룹 모두 지원)
-  const seedLocations = group.id !== "group-seed-test1"
-    ? locations.filter((m) => m.groupId === "group-seed-test1" && m.isSharing)
-    : []
-  const allSharingMembers = locationSharingOn ? [...groupLocations, ...seedLocations] : []
+  const allSharingMembers = locationSharingOn ? groupLocations : []
 
 
   return (

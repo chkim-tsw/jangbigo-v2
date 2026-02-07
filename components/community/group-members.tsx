@@ -17,7 +17,7 @@ interface GroupMembersProps {
 }
 
 export function GroupMembers({ group, onBack }: GroupMembersProps) {
-  const { skyMembers, ladderMembers, removeMember, updateMemberRole } = useGroupStore()
+  const { removeMember, updateMemberRole } = useGroupStore()
 
   const [equipment, setEquipment] = React.useState<"sky" | "ladder">("sky")
   const [tonnageFilter, setTonnageFilter] = React.useState("스카이전체")
@@ -25,15 +25,30 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [showManagePopup, setShowManagePopup] = React.useState(false)
   const [selectedMember, setSelectedMember] = React.useState<string | null>(null)
-  const [operators, setOperators] = React.useState<string[]>(["연습", "배차장관리자", "스카이킹", "사다리왕"])
 
-  const currentMemberData = equipment === "sky" ? skyMembers : ladderMembers
+  // 해당 모임방의 운영자 목록
+  const groupOperators = (group.members || [])
+    .filter((m) => m.role === "manager")
+    .map((m) => m.nickname)
+  const [operators, setOperators] = React.useState<string[]>(groupOperators)
+
+  // 해당 모임방의 members 배열에서 장비 타입별로 필터
+  const groupMembers = group.members || []
+  const skyMembersForGroup = groupMembers.filter((m) =>
+    m.equipment === "스카이" || m.equipment === "sky" || group.equipment === "sky" || group.equipment === "both"
+  )
+  const ladderMembersForGroup = groupMembers.filter((m) =>
+    m.equipment === "사다리" || m.equipment === "ladder" || group.equipment === "ladder" || group.equipment === "both"
+  )
+  const currentMemberData = equipment === "sky" ? skyMembersForGroup : ladderMembersForGroup
   const tonnageOptions = equipment === "sky" ? SKY_MEMBER_TONNAGES : LADDER_MEMBER_TONNAGES
 
   const isShowAll = tonnageFilter === "스카이전체" || tonnageFilter === "사다리전체"
   const filteredMembers = currentMemberData.filter((m) => {
     const tonnageMatch = isShowAll || m.tonnage === tonnageFilter
-    const searchMatch = searchQuery === "" || m.nickname.toLowerCase().includes(searchQuery.toLowerCase())
+    const searchMatch = searchQuery === "" ||
+      m.nickname.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (m.name || "").toLowerCase().includes(searchQuery.toLowerCase())
     return tonnageMatch && searchMatch
   })
 

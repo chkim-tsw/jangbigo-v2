@@ -51,15 +51,23 @@ export function GroupList({ onCreateGroup, onOpenGroupDetail, onOpenSettings, on
   const { myGroups, publicGroups } = useGroupStore()
   const user = useAuthStore((s) => s.user)
 
-  // 로그인한 유저가 방장이거나 멤버인 모임방만 필터링
+  // 로그인한 유저가 방장이거나 멤버인 모임방 필터링
+  // myGroups에 있는 그룹은 현재 사용자가 가입한(또는 개설한) 모임방이므로 모두 표시
   const filteredMyGroups = myGroups.filter((g) =>
     g.leaderId === user?.id || g.members?.some((m) => m.memberId === user?.id)
   )
+  // myGroups에 있지만 filteredMyGroups에 없는 그룹(다른 사용자가 개설했지만 같은 기기에서 생성된 그룹)
+  // 전체 모임방에서는 보이도록 함
+  const otherMyGroups = myGroups.filter((g) =>
+    !filteredMyGroups.some((fg) => fg.id === g.id)
+  )
 
-  // 전체 모임방: myGroups + publicGroups 합친 뒤 중복 제거
+  // 전체 모임방: publicGroups + otherMyGroups 합친 뒤 중복 제거 (이미 내 모임방에 있는 건 제외)
   const allGroupsMap = new Map<string, Group>()
-  for (const g of [...publicGroups, ...myGroups]) {
-    if (!allGroupsMap.has(g.id)) allGroupsMap.set(g.id, g)
+  for (const g of [...publicGroups, ...otherMyGroups]) {
+    if (!allGroupsMap.has(g.id) && !filteredMyGroups.some((fg) => fg.id === g.id)) {
+      allGroupsMap.set(g.id, g)
+    }
   }
   const allGroups = Array.from(allGroupsMap.values())
 

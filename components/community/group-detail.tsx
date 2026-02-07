@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog"
 import { useGroupStore, type Group } from "@/lib/group-store"
 import { useAuthStore } from "@/lib/auth-store"
+import { useVehicleStore } from "@/lib/vehicle-store"
 import { GroupAvatar } from "./group-list"
 
 type GroupDetailView =
@@ -65,10 +66,13 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
   const operators = ["연습", "배차장관리자", "스카이킹", "사다리왕"]
   const bankInfo = group.bankInfo
 
-  const myVehicles = [
-    { tonnage: "1톤 스카이", number: "서울78라1234", isMain: true },
-    { tonnage: "2톤 스카이", number: "서울90마5678", isMain: false },
-  ]
+  const getVehiclesByOwner = useVehicleStore((s) => s.getVehiclesByOwner)
+  const storeVehicles = user ? getVehiclesByOwner(user.id) : []
+  const myVehicles = storeVehicles.map((v, i) => ({
+    tonnage: `${v.tonnage} ${v.equipmentType === "고소작업차" ? "스카이" : "사다리"}`,
+    number: v.plateNumber,
+    isMain: i === 0,
+  }))
 
   return (
     <div className="flex flex-col h-full bg-background">

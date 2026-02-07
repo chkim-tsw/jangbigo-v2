@@ -134,6 +134,14 @@ export interface GroupScoreAdjustment {
   createdAt: string
 }
 
+export interface JoinRequestVehicle {
+  vehicleId?: string
+  plateNumber: string
+  equipmentType: "sky" | "ladder"
+  equipmentLabel: string
+  tonnage: string
+}
+
 export interface GroupJoinRequest {
   id: string
   groupId: string
@@ -142,6 +150,7 @@ export interface GroupJoinRequest {
   applicantPhone: string
   equipment: string
   tonnage: string
+  vehicles: JoinRequestVehicle[]   // 가입 시 지정한 차량 목록
   message: string
   status: "pending" | "approved" | "rejected"
   processedBy?: string
