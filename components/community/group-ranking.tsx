@@ -195,7 +195,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                 <thead className="bg-muted sticky top-0">
                   <tr>
                     <th className="py-3 px-1.5 text-center font-medium text-xs">순위</th>
-                    <th className="py-3 px-1.5 text-left font-medium text-xs">닉네임</th>
+                    <th className="py-3 px-1.5 text-left font-medium text-xs">이름</th>
                     <th className="py-3 px-1.5 text-center font-medium text-xs">가입일</th>
                     <th className="py-3 px-1 text-right font-medium text-xs">발주</th>
                     <th className="py-3 px-1 text-right font-medium text-xs">수주</th>
@@ -220,7 +220,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                             row.rank
                           )}
                         </td>
-                        <td className="py-3 px-1.5 font-medium truncate max-w-[70px] text-xs">{row.nickname}</td>
+                        <td className="py-3 px-1.5 font-medium truncate max-w-[70px] text-xs">{row.name || row.nickname}</td>
                         <td className="py-3 px-1.5 text-center text-[11px] text-muted-foreground whitespace-nowrap">
                           {new Date(row.joinedAt).toLocaleDateString("ko-KR", { year: "2-digit", month: "numeric", day: "numeric" })}
                         </td>

@@ -66,6 +66,7 @@ export interface MemberScoreRecord {
   id: string
   memberId: string           // FK -> Member.id
   nickname: string
+  name: string               // 실명
   scope: string              // "global" 또는 groupId (예: "group-seed-test1")
   month: string              // "2026-01" 형태
   joinedAt: string           // 모임방 가입 일시 (동점 시 가입 선착순 결정용)
@@ -416,27 +417,27 @@ interface MemberState {
 function generateInitialScoreRecords(): MemberScoreRecord[] {
   // 기존 20명 + 박기성(user-001, 이번달 가입)
   const members = [
-    { id: "user-s01", nick: "하늘왕", joinedAt: "2025-01-01T00:00:00.000Z" },
-    { id: "user-s02", nick: "스카이킹", joinedAt: "2025-01-02T00:00:00.000Z" },
-    { id: "user-s03", nick: "번개호", joinedAt: "2025-01-03T00:00:00.000Z" },
-    { id: "user-s04", nick: "독수리", joinedAt: "2025-01-04T00:00:00.000Z" },
-    { id: "user-s05", nick: "철벽", joinedAt: "2025-01-05T00:00:00.000Z" },
-    { id: "user-s06", nick: "맹호", joinedAt: "2025-01-06T00:00:00.000Z" },
-    { id: "user-s07", nick: "거인", joinedAt: "2025-01-07T00:00:00.000Z" },
-    { id: "user-s08", nick: "천둥", joinedAt: "2025-01-08T00:00:00.000Z" },
-    { id: "user-s09", nick: "불꽃", joinedAt: "2025-01-09T00:00:00.000Z" },
-    { id: "user-s10", nick: "태풍", joinedAt: "2025-01-10T00:00:00.000Z" },
-    { id: "user-s11", nick: "사자", joinedAt: "2025-01-11T00:00:00.000Z" },
-    { id: "user-s12", nick: "용기사", joinedAt: "2025-01-12T00:00:00.000Z" },
-    { id: "user-s13", nick: "대포", joinedAt: "2025-01-13T00:00:00.000Z" },
-    { id: "user-s14", nick: "바위", joinedAt: "2025-01-14T00:00:00.000Z" },
-    { id: "user-s15", nick: "꺾이지않는마음", joinedAt: "2025-01-15T00:00:00.000Z" },
-    { id: "user-s16", nick: "연습", joinedAt: "2025-01-16T00:00:00.000Z" },
-    { id: "user-s17", nick: "배차장관리자", joinedAt: "2025-01-17T00:00:00.000Z" },
-    { id: "user-s18", nick: "사다리왕", joinedAt: "2025-01-18T00:00:00.000Z" },
-    { id: "user-s19", nick: "황소", joinedAt: "2025-01-19T00:00:00.000Z" },
-    { id: "user-s20", nick: "폭풍", joinedAt: "2025-01-20T00:00:00.000Z" },
-    { id: "user-001", nick: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
+    { id: "user-s01", nick: "하늘왕", name: "김철형", joinedAt: "2025-01-01T00:00:00.000Z" },
+    { id: "user-s02", nick: "스카이킹", name: "이준호", joinedAt: "2025-01-02T00:00:00.000Z" },
+    { id: "user-s03", nick: "번개호", name: "최민수", joinedAt: "2025-01-03T00:00:00.000Z" },
+    { id: "user-s04", nick: "독수리", name: "정대현", joinedAt: "2025-01-04T00:00:00.000Z" },
+    { id: "user-s05", nick: "철벽", name: "강승우", joinedAt: "2025-01-05T00:00:00.000Z" },
+    { id: "user-s06", nick: "맹호", name: "조영진", joinedAt: "2025-01-06T00:00:00.000Z" },
+    { id: "user-s07", nick: "거인", name: "윤상혁", joinedAt: "2025-01-07T00:00:00.000Z" },
+    { id: "user-s08", nick: "천둥", name: "장도윤", joinedAt: "2025-01-08T00:00:00.000Z" },
+    { id: "user-s09", nick: "불꽃", name: "임재훈", joinedAt: "2025-01-09T00:00:00.000Z" },
+    { id: "user-s10", nick: "태풍", name: "한기택", joinedAt: "2025-01-10T00:00:00.000Z" },
+    { id: "user-s11", nick: "사자", name: "오세훈", joinedAt: "2025-01-11T00:00:00.000Z" },
+    { id: "user-s12", nick: "용기사", name: "서진우", joinedAt: "2025-01-12T00:00:00.000Z" },
+    { id: "user-s13", nick: "대포", name: "신동혁", joinedAt: "2025-01-13T00:00:00.000Z" },
+    { id: "user-s14", nick: "바위", name: "권태호", joinedAt: "2025-01-14T00:00:00.000Z" },
+    { id: "user-s15", nick: "꺾이지않는마음", name: "황준서", joinedAt: "2025-01-15T00:00:00.000Z" },
+    { id: "user-s16", nick: "연습", name: "안성민", joinedAt: "2025-01-16T00:00:00.000Z" },
+    { id: "user-s17", nick: "배차장관리자", name: "송현우", joinedAt: "2025-01-17T00:00:00.000Z" },
+    { id: "user-s18", nick: "사다리왕", name: "류재혁", joinedAt: "2025-01-18T00:00:00.000Z" },
+    { id: "user-s19", nick: "황소", name: "홍성필", joinedAt: "2025-01-19T00:00:00.000Z" },
+    { id: "user-s20", nick: "폭풍", name: "김도현", joinedAt: "2025-01-20T00:00:00.000Z" },
+    { id: "user-001", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
   ]
   // 이전달까지 + 이번달(2026-02)
   const months = ["2025-11", "2025-12", "2026-01", "2026-02"]
@@ -472,6 +473,7 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
           id: `score-${counter}`,
           memberId: m.id,
           nickname: m.nick,
+          name: m.name,
           scope,
           month,
           joinedAt: m.joinedAt,
@@ -895,11 +897,11 @@ export const useMemberStore = create<MemberState>()(
     }),
     {
   name: "member-store",
-  version: 3,
+  version: 4,
   migrate: (persistedState: unknown, version: number) => {
   const state = persistedState as Record<string, unknown>
-  if (version < 3) {
-  // v3: joinedAt 추가 + 박기성 추가 + 2026-02 데이터 포함
+  if (version < 4) {
+  // v4: name(실명) 필드 추가 + 김철형 방장 포함
   state.scoreRecords = initialScoreRecords
   }
   return state as MemberState
