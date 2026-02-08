@@ -296,7 +296,13 @@ function generateSeedVehicles(memberIdx: number, primaryEquipment: "sky" | "ladd
 
 const seedGroupMembers: GroupMember[] = [
   // ===== 기존 스카이 회원 21명 (vehicles 추가) =====
-  { id: "member-seed-0", groupId: SEED_GROUP_ID, memberId: "user-001", nickname: "에이스", name: "김철형", role: "leader", joinedAt: "2025-01-01T00:00:00.000Z", isLocationSharing: true, vehicles: generateSeedVehicles(0, "sky", "1톤"), attendanceStatus: "full_day", equipment: "스카이", tonnage: "1톤", garage: "서울 강남", phone: "010-2812-1228", account: "국민 123-456-0001" },
+  { id: "member-seed-0", groupId: SEED_GROUP_ID, memberId: "user-001", nickname: "에이스", name: "김철형", role: "leader", joinedAt: "2025-01-01T00:00:00.000Z", isLocationSharing: true, vehicles: [
+    { id: "gv-0-0", equipmentType: "sky", tonnage: "1톤", number: "서울78라1234", isMain: true },
+    { id: "gv-0-1", equipmentType: "sky", tonnage: "2톤", number: "서울90마5678", isMain: false },
+    { id: "gv-0-2", equipmentType: "sky", tonnage: "3.5톤", number: "13나2345", isMain: false },
+    { id: "gv-0-3", equipmentType: "ladder", tonnage: "1.4톤", number: "12나3452", isMain: false },
+    { id: "gv-0-4", equipmentType: "ladder", tonnage: "1.4톤", number: "31아2434", isMain: false },
+  ], attendanceStatus: "full_day", equipment: "스카이&사다리", tonnage: "1톤", garage: "서울 강남", phone: "010-2812-1228", account: "국민 123-456-0001" },
   { id: "member-seed-1", groupId: SEED_GROUP_ID, memberId: "user-s02", nickname: "스카이킹", name: "이준호", role: "manager", joinedAt: "2025-01-02T00:00:00.000Z", isLocationSharing: true, vehicles: generateSeedVehicles(1, "sky", "1톤"), attendanceStatus: "morning", equipment: "스카이", tonnage: "1톤", garage: "서울 송파", phone: "010-1234-0002", account: "신한 123-456-0002" },
   { id: "member-seed-2", groupId: SEED_GROUP_ID, memberId: "user-s03", nickname: "번개호", name: "최민수", role: "member", joinedAt: "2025-01-03T00:00:00.000Z", isLocationSharing: true, vehicles: generateSeedVehicles(2, "sky", "2.5톤"), attendanceStatus: "full_day", equipment: "스카이", tonnage: "2.5톤", garage: "경기 성남", phone: "010-1234-0003", account: "우리 123-456-0003" },
   { id: "member-seed-3", groupId: SEED_GROUP_ID, memberId: "user-s04", nickname: "독수리", name: "정대현", role: "member", joinedAt: "2025-01-04T00:00:00.000Z", isLocationSharing: true, vehicles: generateSeedVehicles(3, "sky", "2.5톤"), attendanceStatus: "afternoon", equipment: "스카이", tonnage: "2.5톤", garage: "경기 수원", phone: "010-1234-0004", account: "하나 123-456-0004" },
@@ -845,10 +851,10 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 }), {
   name: "group-store",
-  version: 13,
+  version: 14,
   migrate: (persistedState: unknown, version: number) => {
-    const state = persistedState as Record<string, unknown>
-    if (version < 13) {
+  const state = persistedState as Record<string, unknown>
+  if (version < 14) {
       const myGroups = Array.isArray(state.myGroups) ? (state.myGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       const publicGroups = Array.isArray(state.publicGroups) ? (state.publicGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       state.myGroups = [seedTestGroup, ...myGroups]
