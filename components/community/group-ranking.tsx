@@ -70,18 +70,20 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   // 해당 모임방의 점수 조정 내역
   const groupAdjustments = scoreAdjustments.filter((a) => a.groupId === group.id)
 
-  // 랭킹 계산: 모임방 scope 점수 기준으로 정렬 (scoreAdjustments 합산 반영)
+  // 랭킹 계산: 차량(vehicleId) 기준 순위 (scoreAdjustments 합산 반영)
   const rankedData = monthRecords
     .map((r) => {
-      const globalR = globalRecords.find((g) => g.memberId === r.memberId)
-      // 이 회원의 조정 점수 합산 (기존 adjustmentScore + 관리자가 추가한 scoreAdjustments)
+      const globalR = globalRecords.find((g) => g.vehicleId === r.vehicleId)
+      // 이 차량의 조정 점수 합산 (기존 adjustmentScore + 관리자가 추가한 scoreAdjustments)
       const dynamicAdj = groupAdjustments
-        .filter((a) => a.targetMemberId === r.memberId)
+        .filter((a) => a.targetMemberId === r.vehicleId) // vehicleId 기준
         .reduce((sum, a) => sum + a.adjustment, 0)
       const totalAdjustment = r.adjustmentScore + dynamicAdj
+      const eqLabel = r.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
       return {
         ...r,
         adjustmentScore: totalAdjustment,
+        equipmentLabel: `(${eqLabel})${r.vehicleTonnage}`,
         globalOrderCount: globalR?.orderCount || 0,
         globalReceiveCount: globalR?.receiveCount || 0,
         totalScore: r.joinScore + r.orderScore + r.receiveScore + r.activityScore + totalAdjustment,
@@ -99,15 +101,18 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
     })
     .map((m, idx) => ({ ...m, rank: idx + 1 }))
 
-  const myRankData = rankedData.find((m) => m.memberId === "user-001")
-  const totalMembers = rankedData.length
+  // 내 차량들 중 최고 순위
+  const myVehicleRanks = rankedData.filter((m) => m.memberId === "user-001")
+  const myRankData = myVehicleRanks.length > 0 ? myVehicleRanks.reduce((best, cur) => cur.rank < best.rank ? cur : best) : undefined
+  const totalVehicles = rankedData.length
 
 
 
   const adjSearchResults = adjSearchQuery
     ? monthRecords.filter((m) => {
         const q = adjSearchQuery.toLowerCase()
-        return (m.name || "").toLowerCase().includes(q) || m.nickname.toLowerCase().includes(q)
+        const eqLabel = m.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
+        return (m.name || "").toLowerCase().includes(q) || m.nickname.toLowerCase().includes(q) || eqLabel.includes(q) || m.vehicleTonnage.includes(q)
       })
     : []
 
@@ -115,7 +120,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
     if (!selectedMemberId || !adjAmount || !adjReason) return
     addScoreAdjustment({
       groupId: group.id,
-      targetMemberId: selectedMemberId,
+      targetMemberId: selectedMemberId, // vehicleId 기준
       targetNickname: selectedMemberName,
       adjustment: parseInt(adjAmount),
       reason: adjReason,
@@ -190,7 +195,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
         <>
           {myRankData && (
             <div className="px-4 py-2 bg-blue-50 text-primary text-sm font-medium">
-              내 순위 {myRankData.rank}/{totalMembers}
+              내 최고 순위 {myRankData.rank}/{totalVehicles} ({myRankData.equipmentLabel})
             </div>
           )}
       <div className="flex-1 overflow-y-auto pb-20">
@@ -202,9 +207,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <table className="w-full text-sm">
                 <thead className="bg-muted sticky top-0">
                   <tr>
-                    <th className="py-3 px-1.5 text-center font-medium text-xs">순위</th>
-                    <th className="py-3 px-1.5 text-left font-medium text-xs">이름</th>
-                    <th className="py-3 px-1.5 text-center font-medium text-xs">가입일</th>
+                    <th className="py-3 px-1 text-center font-medium text-xs">순위</th>
+                    <th className="py-3 px-1 text-left font-medium text-xs">이름/장비</th>
                     <th className="py-3 px-1 text-right font-medium text-xs">발주</th>
                     <th className="py-3 px-1 text-right font-medium text-xs">수주</th>
                     <th className="py-3 px-1 text-right font-medium text-xs">활동</th>
@@ -216,8 +220,8 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                   {rankedData.map((row) => {
                     const isMe = row.memberId === "user-001"
                     return (
-                      <tr key={row.memberId} className={`border-b border-border ${isMe ? "bg-blue-50" : ""}`}>
-                        <td className="py-3 px-1.5 text-center text-xs">
+                      <tr key={row.vehicleId} className={`border-b border-border ${isMe ? "bg-blue-50" : ""}`}>
+                        <td className="py-2.5 px-1 text-center text-xs">
                           {row.rank <= 3 ? (
                             <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold text-white ${
                               row.rank === 1 ? "bg-yellow-500" : row.rank === 2 ? "bg-gray-400" : "bg-amber-600"
@@ -228,19 +232,19 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                             row.rank
                           )}
                         </td>
-                        <td className="py-3 px-1.5 font-medium truncate max-w-[70px] text-xs">{row.name || row.nickname}</td>
-                        <td className="py-3 px-1.5 text-center text-[11px] text-muted-foreground whitespace-nowrap">
-                          {new Date(row.joinedAt).toLocaleDateString("ko-KR", { year: "2-digit", month: "numeric", day: "numeric" })}
+                        <td className="py-2.5 px-1 text-xs">
+                          <div className="font-medium truncate max-w-[90px]">{row.name || row.nickname}</div>
+                          <div className="text-[10px] text-muted-foreground truncate max-w-[90px]">{row.equipmentLabel}</div>
                         </td>
-                        <td className="py-3 px-1 text-right text-xs">{row.orderScore}</td>
-                        <td className="py-3 px-1 text-right text-xs">{row.receiveScore}</td>
-                        <td className="py-3 px-1 text-right text-xs">{row.activityScore}</td>
+                        <td className="py-2.5 px-1 text-right text-xs">{row.orderScore}</td>
+                        <td className="py-2.5 px-1 text-right text-xs">{row.receiveScore}</td>
+                        <td className="py-2.5 px-1 text-right text-xs">{row.activityScore}</td>
                         <td
-                          className={`py-3 px-1 text-right text-xs ${row.adjustmentScore > 0 ? "text-green-600" : row.adjustmentScore < 0 ? "text-red-500" : ""}`}
+                          className={`py-2.5 px-1 text-right text-xs ${row.adjustmentScore > 0 ? "text-green-600" : row.adjustmentScore < 0 ? "text-red-500" : ""}`}
                         >
                           {row.adjustmentScore > 0 ? `+${row.adjustmentScore}` : row.adjustmentScore}
                         </td>
-                        <td className="py-3 px-1 text-right text-xs font-semibold">{row.totalScore}</td>
+                        <td className="py-2.5 px-1 text-right text-xs font-semibold">{row.totalScore}</td>
                       </tr>
                     )
                   })}
@@ -254,10 +258,22 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
       {/* Expected rank tab */}
       {rankingTab === "expected" && (
         <div className="flex-1 overflow-y-auto p-4 pb-20">
+          {/* 내 차량별 순위 요약 */}
+          {myVehicleRanks.length > 0 && (
+            <div className="space-y-2 mb-4">
+              {myVehicleRanks.map((vr) => (
+                <div key={vr.vehicleId} className={`rounded-lg p-3 text-center ${vr.vehicleId === myRankData?.vehicleId ? "bg-primary/10 border border-primary/30" : "bg-muted/50"}`}>
+                  <p className="text-xs text-muted-foreground">{vr.equipmentLabel}</p>
+                  <p className="text-2xl font-bold text-primary">{vr.rank}위</p>
+                  <p className="text-xs text-muted-foreground">/ 총 {totalVehicles}대</p>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="bg-muted/50 rounded-lg p-4 text-center">
-            <p className="text-muted-foreground">{formatMonth(selectedMonth)} 예상 순위</p>
+            <p className="text-muted-foreground">{formatMonth(selectedMonth)} 최고 순위</p>
             <p className="text-3xl font-bold text-primary mt-2">{myRankData?.rank || "-"}위</p>
-            <p className="text-sm text-muted-foreground mt-1">/ 총 {totalMembers}명</p>
+            <p className="text-sm text-muted-foreground mt-1">/ 총 {totalVehicles}대</p>
           </div>
           <div className="mt-4 space-y-3">
             {myRankData && (
@@ -336,20 +352,24 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                   }}
                 />
                 {adjSearchQuery && adjSearchResults.length > 0 && !selectedMemberId && (
-                  <div className="mt-1 border border-border rounded-lg bg-card max-h-32 overflow-y-auto">
-                    {adjSearchResults.map((m) => (
-                      <button
-                        key={m.memberId}
-                        className="w-full px-3 py-2 text-left hover:bg-muted text-sm"
-                        onClick={() => {
-                          setSelectedMemberId(m.memberId)
-                          setSelectedMemberName(m.name || m.nickname)
-                          setAdjSearchQuery(m.name || m.nickname)
-                        }}
-                      >
-                        {m.name || m.nickname} <span className="text-muted-foreground">({m.nickname})</span>
-                      </button>
-                    ))}
+                  <div className="mt-1 border border-border rounded-lg bg-card max-h-40 overflow-y-auto">
+                    {adjSearchResults.map((m) => {
+                      const eqLabel = m.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
+                      return (
+                        <button
+                          key={m.vehicleId}
+                          className="w-full px-3 py-2 text-left hover:bg-muted text-sm"
+                          onClick={() => {
+                            setSelectedMemberId(m.vehicleId) // vehicleId 기준
+                            setSelectedMemberName(`${m.name || m.nickname} (${eqLabel})${m.vehicleTonnage}`)
+                            setAdjSearchQuery(`${m.name || m.nickname} (${eqLabel})${m.vehicleTonnage}`)
+                          }}
+                        >
+                          {m.name || m.nickname}
+                          <span className="text-muted-foreground ml-1">({eqLabel}){m.vehicleTonnage}</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -444,7 +464,11 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               </div>
               <div className="flex items-start gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-primary mt-2 shrink-0" />
-                <p className="text-sm">점수는 모임방별로 별도 기록되며, 전체 발주/수주 현황도 함께 관리됩니다.</p>
+                <p className="text-sm">점수는 차량별로 개별 기록되며, 순위도 차량 단위로 산정됩니다.</p>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary mt-2 shrink-0" />
+                <p className="text-sm">1인 다차량의 경우 각 차량이 별도 순위로 표시됩니다.</p>
               </div>
               <div className="border border-primary/30 rounded-lg p-4 bg-primary/5">
                 <h4 className="text-sm font-semibold text-primary mb-3">점수 구성</h4>

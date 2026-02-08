@@ -35,6 +35,7 @@ export interface GroupBankInfo {
 }
 
 export interface GroupVehicle {
+  id: string                       // 차량 고유 ID (점수/순위의 기준 단위)
   equipmentType: "sky" | "ladder"  // 스카이 or 고소작업차
   tonnage: string
   number: string
@@ -266,6 +267,7 @@ function generateSeedVehicles(memberIdx: number, primaryEquipment: "sky" | "ladd
 
   // 첫 번째 차량: 메인 장비
   vehicles.push({
+    id: `gv-${memberIdx}-0`,
     equipmentType: primaryEquipment,
     tonnage: primaryTonnage,
     number: generatePlateNumber(region, memberIdx * 10),
@@ -281,6 +283,7 @@ function generateSeedVehicles(memberIdx: number, primaryEquipment: "sky" | "ladd
     const tonnageList = eqType === "sky" ? skyTonnages : ladderTonnages
     const ton = tonnageList[(memberIdx + v * 3) % tonnageList.length]
     vehicles.push({
+      id: `gv-${memberIdx}-${v}`,
       equipmentType: eqType,
       tonnage: ton,
       number: generatePlateNumber(region, memberIdx * 10 + v),
@@ -842,10 +845,10 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
   },
 }), {
   name: "group-store",
-  version: 12,
+  version: 13,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    if (version < 12) {
+    if (version < 13) {
       const myGroups = Array.isArray(state.myGroups) ? (state.myGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       const publicGroups = Array.isArray(state.publicGroups) ? (state.publicGroups as Group[]).filter((g) => g.id !== SEED_GROUP_ID) : []
       state.myGroups = [seedTestGroup, ...myGroups]
