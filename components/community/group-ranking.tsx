@@ -37,9 +37,9 @@ function getCurrentMonth() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 }
 
-// 총점 계산
+// 총점 계산: 가입 + 발주 - 수주 + 조정 (활동 제외, 수주는 마이너스)
 function calcTotal(r: MemberScoreRecord) {
-  return r.joinScore + r.orderScore + r.receiveScore + r.activityScore + r.adjustmentScore
+  return r.joinScore + r.orderScore - r.receiveScore + r.adjustmentScore
 }
 
 export function GroupRanking({ group, onBack }: GroupRankingProps) {
@@ -86,7 +86,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
         equipmentLabel: `(${eqLabel})${r.vehicleTonnage}`,
         globalOrderCount: globalR?.orderCount || 0,
         globalReceiveCount: globalR?.receiveCount || 0,
-        totalScore: r.joinScore + r.orderScore + r.receiveScore + r.activityScore + totalAdjustment,
+        totalScore: r.joinScore + r.orderScore - r.receiveScore + totalAdjustment,
       }
     })
     .sort((a, b) => {
@@ -207,13 +207,12 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <table className="w-full text-sm">
                 <thead className="bg-muted sticky top-0">
                   <tr>
-                    <th className="py-3 px-1 text-center font-medium text-xs">순위</th>
-                    <th className="py-3 px-1 text-left font-medium text-xs">이름/장비</th>
-                    <th className="py-3 px-1 text-right font-medium text-xs">발주</th>
-                    <th className="py-3 px-1 text-right font-medium text-xs">수주</th>
-                    <th className="py-3 px-1 text-right font-medium text-xs">활동</th>
-                    <th className="py-3 px-1 text-right font-medium text-xs">조정</th>
-                    <th className="py-3 px-1 text-right font-medium text-xs">총점</th>
+                    <th className="py-3 px-1.5 text-center font-medium text-xs w-10">순위</th>
+                    <th className="py-3 px-1.5 text-left font-medium text-xs">이름/장비</th>
+                    <th className="py-3 px-1.5 text-right font-medium text-xs">발주</th>
+                    <th className="py-3 px-1.5 text-right font-medium text-xs">수주</th>
+                    <th className="py-3 px-1.5 text-right font-medium text-xs">조정</th>
+                    <th className="py-3 px-1.5 text-right font-medium text-xs">총점</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -221,7 +220,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                     const isMe = row.memberId === "user-001"
                     return (
                       <tr key={row.vehicleId} className={`border-b border-border ${isMe ? "bg-blue-50" : ""}`}>
-                        <td className="py-2.5 px-1 text-center text-xs">
+                        <td className="py-2.5 px-1.5 text-center text-xs">
                           {row.rank <= 3 ? (
                             <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold text-white ${
                               row.rank === 1 ? "bg-yellow-500" : row.rank === 2 ? "bg-gray-400" : "bg-amber-600"
@@ -232,19 +231,18 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                             row.rank
                           )}
                         </td>
-                        <td className="py-2.5 px-1 text-xs">
-                          <div className="font-medium truncate max-w-[90px]">{row.name || row.nickname}</div>
-                          <div className="text-[10px] text-muted-foreground truncate max-w-[90px]">{row.equipmentLabel}</div>
+                        <td className="py-2.5 px-1.5 text-xs">
+                          <div className="font-medium truncate max-w-[100px]">{row.name || row.nickname}</div>
+                          <div className="text-[10px] text-muted-foreground truncate max-w-[100px]">{row.equipmentLabel}</div>
                         </td>
-                        <td className="py-2.5 px-1 text-right text-xs">{row.orderScore}</td>
-                        <td className="py-2.5 px-1 text-right text-xs">{row.receiveScore}</td>
-                        <td className="py-2.5 px-1 text-right text-xs">{row.activityScore}</td>
+                        <td className="py-2.5 px-1.5 text-right text-xs">{row.orderScore}</td>
+                        <td className="py-2.5 px-1.5 text-right text-xs">{row.receiveScore}</td>
                         <td
-                          className={`py-2.5 px-1 text-right text-xs ${row.adjustmentScore > 0 ? "text-green-600" : row.adjustmentScore < 0 ? "text-red-500" : ""}`}
+                          className={`py-2.5 px-1.5 text-right text-xs ${row.adjustmentScore > 0 ? "text-green-600" : row.adjustmentScore < 0 ? "text-red-500" : ""}`}
                         >
                           {row.adjustmentScore > 0 ? `+${row.adjustmentScore}` : row.adjustmentScore}
                         </td>
-                        <td className="py-2.5 px-1 text-right text-xs font-semibold">{row.totalScore}</td>
+                        <td className="py-2.5 px-1.5 text-right text-xs font-semibold">{row.totalScore}</td>
                       </tr>
                     )
                   })}
@@ -285,15 +283,14 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               </div>
             )}
             {([
-              { label: "가입 점수", value: myRankData?.joinScore || 20 },
-              { label: "발주 점수", value: myRankData?.orderScore || 0, sub: `(${myRankData?.orderCount || 0}건)` },
-              { label: "수주 점수", value: myRankData?.receiveScore || 0, sub: `(${myRankData?.receiveCount || 0}건)` },
-              { label: "활동 점수", value: myRankData?.activityScore || 0 },
-            ] as { label: string; value: number; sub?: string }[]).map((item) => (
+              { label: "가입 점수", value: myRankData?.joinScore || 20, prefix: "+" },
+              { label: "발주 점수", value: myRankData?.orderScore || 0, sub: `(${myRankData?.orderCount || 0}건)`, prefix: "+" },
+              { label: "수주 점수", value: myRankData?.receiveScore || 0, sub: `(${myRankData?.receiveCount || 0}건)`, prefix: "-" },
+            ] as { label: string; value: number; sub?: string; prefix?: string }[]).map((item) => (
               <div key={item.label} className="flex justify-between p-3 bg-card rounded-lg border border-border">
                 <span>{item.label}</span>
-                <span className="font-semibold">
-                  {item.value}점
+                <span className={`font-semibold ${item.prefix === "-" ? "text-red-500" : ""}`}>
+                  {item.prefix === "-" ? "-" : "+"}{item.value}점
                   {item.sub && <span className="text-xs text-muted-foreground ml-1">{item.sub}</span>}
                 </span>
               </div>
@@ -472,11 +469,11 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               </div>
               <div className="border border-primary/30 rounded-lg p-4 bg-primary/5">
                 <h4 className="text-sm font-semibold text-primary mb-3">점수 구성</h4>
+                <p className="text-sm font-medium mb-2">총점 = 가입 + 발주 - 수주 + 조정</p>
                 <ul className="text-sm space-y-1.5">
-                  <li>- 가입 점수: 20점 (최초 고정)</li>
-                  <li>- 발주 점수: 발주 1건당 2점</li>
-                  <li>- 수주 점수: 수주 1건당 3점</li>
-                  <li>- 활동 점수: 출석, 참여 등</li>
+                  <li>- 가입 점수: +20점 (최초 고정)</li>
+                  <li>- 발주 점수: 발주 1건당 +2점</li>
+                  <li>- 수주 점수: 수주 1건당 -3점</li>
                   <li>- 조정 점수: 관리자 수동 조정</li>
                 </ul>
               </div>
