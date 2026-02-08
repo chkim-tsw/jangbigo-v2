@@ -542,9 +542,6 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
   }
   return records
 }
-  }
-  return records
-}
 
 // 초기 데이터 생성
 const initialScoreRecords = generateInitialScoreRecords()
