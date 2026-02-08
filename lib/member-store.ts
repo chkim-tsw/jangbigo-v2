@@ -423,7 +423,7 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
     { id: "user-s04", nick: "독수리", name: "정대현", joinedAt: "2025-01-04T00:00:00.000Z" },
     { id: "user-s05", nick: "철벽", name: "강승우", joinedAt: "2025-01-05T00:00:00.000Z" },
     { id: "user-s06", nick: "맹호", name: "조영진", joinedAt: "2025-01-06T00:00:00.000Z" },
-    { id: "user-s07", nick: "거인", name: "윤상혁", joinedAt: "2025-01-07T00:00:00.000Z" },
+    { id: "user-s07", nick: "거인", name: "���상혁", joinedAt: "2025-01-07T00:00:00.000Z" },
     { id: "user-s08", nick: "천둥", name: "장도윤", joinedAt: "2025-01-08T00:00:00.000Z" },
     { id: "user-s09", nick: "불꽃", name: "임재훈", joinedAt: "2025-01-09T00:00:00.000Z" },
     { id: "user-s10", nick: "태풍", name: "한기택", joinedAt: "2025-01-10T00:00:00.000Z" },
@@ -438,6 +438,27 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
     { id: "user-s19", nick: "황소", name: "홍성필", joinedAt: "2025-01-19T00:00:00.000Z" },
     { id: "user-s20", nick: "폭풍", name: "김도현", joinedAt: "2025-01-20T00:00:00.000Z" },
     { id: "user-s21", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
+    // 사다리(고소작업차) 회원 20명
+    { id: "user-ld01", nick: "사다리에이스", name: "구본혁", joinedAt: "2025-02-01T00:00:00.000Z" },
+    { id: "user-ld02", nick: "고소의달인", name: "문정환", joinedAt: "2025-02-02T00:00:00.000Z" },
+    { id: "user-ld03", nick: "높이의왕", name: "배성호", joinedAt: "2025-02-03T00:00:00.000Z" },
+    { id: "user-ld04", nick: "이삿짐특공대", name: "양현수", joinedAt: "2025-02-04T00:00:00.000Z" },
+    { id: "user-ld05", nick: "안전제일", name: "노진우", joinedAt: "2025-02-05T00:00:00.000Z" },
+    { id: "user-ld06", nick: "빠른손", name: "하동진", joinedAt: "2025-02-06T00:00:00.000Z" },
+    { id: "user-ld07", nick: "꼼꼼장인", name: "추성일", joinedAt: "2025-02-07T00:00:00.000Z" },
+    { id: "user-ld08", nick: "이사왕", name: "탁재민", joinedAt: "2025-02-08T00:00:00.000Z" },
+    { id: "user-ld09", nick: "고층전문", name: "엄기훈", joinedAt: "2025-02-09T00:00:00.000Z" },
+    { id: "user-ld10", nick: "번개사다리", name: "피승현", joinedAt: "2025-02-10T00:00:00.000Z" },
+    { id: "user-ld11", nick: "하늘다리", name: "길태웅", joinedAt: "2025-02-11T00:00:00.000Z" },
+    { id: "user-ld12", nick: "든든이", name: "봉세찬", joinedAt: "2025-02-12T00:00:00.000Z" },
+    { id: "user-ld13", nick: "작업의신", name: "도경민", joinedAt: "2025-02-13T00:00:00.000Z" },
+    { id: "user-ld14", nick: "정밀이사", name: "남궁호", joinedAt: "2025-02-14T00:00:00.000Z" },
+    { id: "user-ld15", nick: "올라올라", name: "사공준", joinedAt: "2025-02-15T00:00:00.000Z" },
+    { id: "user-ld16", nick: "무적사다리", name: "제갈현", joinedAt: "2025-02-16T00:00:00.000Z" },
+    { id: "user-ld17", nick: "탑클래스", name: "선우진", joinedAt: "2025-02-17T00:00:00.000Z" },
+    { id: "user-ld18", nick: "고공작업", name: "독고성", joinedAt: "2025-02-18T00:00:00.000Z" },
+    { id: "user-ld19", nick: "사다리마스터", name: "황보건", joinedAt: "2025-02-19T00:00:00.000Z" },
+    { id: "user-ld20", nick: "하이리프트", name: "어금호", joinedAt: "2025-02-20T00:00:00.000Z" },
   ]
   // 이전달까지 + 이번달(2026-02)
   const months = ["2025-11", "2025-12", "2026-01", "2026-02"]
@@ -897,11 +918,11 @@ export const useMemberStore = create<MemberState>()(
     }),
     {
   name: "member-store",
-  version: 5,
+  version: 6,
   migrate: (persistedState: unknown, version: number) => {
   const state = persistedState as Record<string, unknown>
-  if (version < 5) {
-  // v5: user-001=김철형(로그인사용자), user-s21=박기성(신규가입) 분리
+  if (version < 6) {
+  // v6: 사다리(고소작업차) 회원 20명 추가 + 점수 데이터 갱신
   state.scoreRecords = initialScoreRecords
   state.members = initialMembers
   }
