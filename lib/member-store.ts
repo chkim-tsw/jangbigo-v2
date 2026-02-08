@@ -60,17 +60,22 @@ export interface Member {
   appointedAt?: string        // 지정 일시
 }
 
-// 회원 점수 기록
+// 회원 점수 기록 (차량 기준)
 // scope: "global" = 장비고 전체 발주/수주 점수, "group-xxx" = 해당 모임방 내 점수
+// 점수는 사람이 아닌 차량(vehicleId) 단위로 누적/순위 산정
 export interface MemberScoreRecord {
   id: string
-  memberId: string           // FK -> Member.id
+  memberId: string           // FK -> Member.id (차량 소유자)
+  vehicleId: string          // FK -> GroupVehicle.id (점수/순위의 기준 단위)
+  vehicleNumber: string      // 차량번호 (표시용)
+  vehicleEquipmentType: "sky" | "ladder"  // 장비 종류
+  vehicleTonnage: string     // 톤수
   nickname: string
   name: string               // 실명
   scope: string              // "global" 또는 groupId (예: "group-seed-test1")
   month: string              // "2026-01" 형태
   joinedAt: string           // 모임방 가입 일시 (동점 시 가입 선착순 결정용)
-  joinScore: number          // 가입 점수 (최초 20점)
+  joinScore: number          // 가입 점수 (최초 20점, 차량별)
   orderCount: number         // 해당 scope에서의 발주 건수
   receiveCount: number       // 해당 scope에서의 수주 건수
   orderScore: number         // 발주 점수 (발주 건수 기반 산출)
@@ -202,7 +207,7 @@ const generateInitialMembers = (): Member[] => {
   const members: Member[] = []
   
   // 김철형 (현재 로그인 사용자) - 첫 번째 (관리자)
-  // 2024년 6월 15일 09:00:00에 가입
+  // 2024년 6월 15�� 09:00:00에 가입
   const kimCreatedAt = new Date("2024-06-15T09:00:00.000Z")
   members.push({
     id: "user-001",
@@ -345,8 +350,9 @@ interface MemberState {
   paymentLogs: MembershipPaymentLog[]
   roleChangeLogs: AdminRoleChangeLog[]  // 관리자 역할 변경 로그
   
-  // 점수 기록 조회/관리
+  // 점수 기록 조회/관리 (차량 기준)
   getScoreRecords: (memberId: string, scope: string) => MemberScoreRecord[]
+  getScoreRecordsByVehicle: (vehicleId: string, scope: string) => MemberScoreRecord[]
   getScoreRecordsByMonth: (scope: string, month: string) => MemberScoreRecord[]
   getAvailableMonths: (scope: string) => string[]
   addScoreRecord: (record: Omit<MemberScoreRecord, "id" | "createdAt">) => void
@@ -414,32 +420,70 @@ interface MemberState {
 }
 
 // 회원 점수 시드 데이터 생성
+// group-store의 generateSeedVehicles와 동일한 로직으로 차량 ID/정보 재현
+const _skyTons = ["1톤", "2.5톤", "3.5톤", "5톤", "18톤", "19톤", "굴절"]
+const _ladderTons = ["1톤", "1.4톤", "2.5톤", "3.5톤", "4.5톤", "5톤"]
+function getVehiclesForMember(memberIdx: number, primaryEquipment: "sky" | "ladder", primaryTonnage: string) {
+  const s = memberIdx * 17 + 3
+  const vehicleCount = 1 + (s % 3)
+  const vehicles: { id: string; equipmentType: "sky" | "ladder"; tonnage: string; number: string }[] = []
+  vehicles.push({ id: `gv-${memberIdx}-0`, equipmentType: primaryEquipment, tonnage: primaryTonnage, number: "" })
+  for (let v = 1; v < vehicleCount; v++) {
+    const isOtherType = (s + v) % 2 === 0
+    const eqType: "sky" | "ladder" = isOtherType ? (primaryEquipment === "sky" ? "ladder" : "sky") : primaryEquipment
+    const tonList = eqType === "sky" ? _skyTons : _ladderTons
+    const ton = tonList[(memberIdx + v * 3) % tonList.length]
+    vehicles.push({ id: `gv-${memberIdx}-${v}`, equipmentType: eqType, tonnage: ton, number: "" })
+  }
+  return vehicles
+}
+
 function generateInitialScoreRecords(): MemberScoreRecord[] {
-  // 기존 20명 + 박기성(user-001, 이번달 가입)
-  const members = [
-    { id: "user-001", nick: "에이스", name: "김철형", joinedAt: "2025-01-01T00:00:00.000Z" },
-    { id: "user-s02", nick: "스카이킹", name: "이준호", joinedAt: "2025-01-02T00:00:00.000Z" },
-    { id: "user-s03", nick: "번개호", name: "최민수", joinedAt: "2025-01-03T00:00:00.000Z" },
-    { id: "user-s04", nick: "독수리", name: "정대현", joinedAt: "2025-01-04T00:00:00.000Z" },
-    { id: "user-s05", nick: "철벽", name: "강승우", joinedAt: "2025-01-05T00:00:00.000Z" },
-    { id: "user-s06", nick: "맹호", name: "조영진", joinedAt: "2025-01-06T00:00:00.000Z" },
-    { id: "user-s07", nick: "거인", name: "윤상혁", joinedAt: "2025-01-07T00:00:00.000Z" },
-    { id: "user-s08", nick: "천둥", name: "장도윤", joinedAt: "2025-01-08T00:00:00.000Z" },
-    { id: "user-s09", nick: "불꽃", name: "임재훈", joinedAt: "2025-01-09T00:00:00.000Z" },
-    { id: "user-s10", nick: "태풍", name: "한기택", joinedAt: "2025-01-10T00:00:00.000Z" },
-    { id: "user-s11", nick: "사자", name: "오세훈", joinedAt: "2025-01-11T00:00:00.000Z" },
-    { id: "user-s12", nick: "용기사", name: "서진우", joinedAt: "2025-01-12T00:00:00.000Z" },
-    { id: "user-s13", nick: "대포", name: "신동혁", joinedAt: "2025-01-13T00:00:00.000Z" },
-    { id: "user-s14", nick: "바위", name: "권태호", joinedAt: "2025-01-14T00:00:00.000Z" },
-    { id: "user-s15", nick: "꺾이지않는마음", name: "황준서", joinedAt: "2025-01-15T00:00:00.000Z" },
-    { id: "user-s16", nick: "연습", name: "안성민", joinedAt: "2025-01-16T00:00:00.000Z" },
-    { id: "user-s17", nick: "배차장관리자", name: "송현우", joinedAt: "2025-01-17T00:00:00.000Z" },
-    { id: "user-s18", nick: "사다리왕", name: "류재혁", joinedAt: "2025-01-18T00:00:00.000Z" },
-    { id: "user-s19", nick: "황소", name: "홍성필", joinedAt: "2025-01-19T00:00:00.000Z" },
-    { id: "user-s20", nick: "폭풍", name: "김도현", joinedAt: "2025-01-20T00:00:00.000Z" },
-    { id: "user-s21", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z" },
+  // 회원 + 차량 매핑 (memberIdx는 group-store의 generateSeedVehicles에 전달한 값과 동일)
+  const members: { id: string; nick: string; name: string; joinedAt: string; memberIdx: number; primaryEq: "sky" | "ladder"; primaryTon: string }[] = [
+    { id: "user-001", nick: "에이스", name: "김철형", joinedAt: "2025-01-01T00:00:00.000Z", memberIdx: 0, primaryEq: "sky", primaryTon: "1톤" },
+    { id: "user-s02", nick: "스카이킹", name: "이준호", joinedAt: "2025-01-02T00:00:00.000Z", memberIdx: 1, primaryEq: "sky", primaryTon: "1톤" },
+    { id: "user-s03", nick: "번개호", name: "최민수", joinedAt: "2025-01-03T00:00:00.000Z", memberIdx: 2, primaryEq: "sky", primaryTon: "2.5톤" },
+    { id: "user-s04", nick: "독수리", name: "정대현", joinedAt: "2025-01-04T00:00:00.000Z", memberIdx: 3, primaryEq: "sky", primaryTon: "2.5톤" },
+    { id: "user-s05", nick: "철벽", name: "강승우", joinedAt: "2025-01-05T00:00:00.000Z", memberIdx: 4, primaryEq: "sky", primaryTon: "3.5톤" },
+    { id: "user-s06", nick: "맹호", name: "조영진", joinedAt: "2025-01-06T00:00:00.000Z", memberIdx: 5, primaryEq: "sky", primaryTon: "3.5톤" },
+    { id: "user-s07", nick: "거인", name: "윤상혁", joinedAt: "2025-01-07T00:00:00.000Z", memberIdx: 6, primaryEq: "sky", primaryTon: "3.5톤" },
+    { id: "user-s08", nick: "천둥", name: "장도윤", joinedAt: "2025-01-08T00:00:00.000Z", memberIdx: 7, primaryEq: "sky", primaryTon: "5톤" },
+    { id: "user-s09", nick: "불꽃", name: "임재훈", joinedAt: "2025-01-09T00:00:00.000Z", memberIdx: 8, primaryEq: "sky", primaryTon: "5톤" },
+    { id: "user-s10", nick: "태풍", name: "한기택", joinedAt: "2025-01-10T00:00:00.000Z", memberIdx: 9, primaryEq: "sky", primaryTon: "5톤" },
+    { id: "user-s11", nick: "사자", name: "오세훈", joinedAt: "2025-01-11T00:00:00.000Z", memberIdx: 10, primaryEq: "sky", primaryTon: "18톤" },
+    { id: "user-s12", nick: "용기사", name: "서진우", joinedAt: "2025-01-12T00:00:00.000Z", memberIdx: 11, primaryEq: "sky", primaryTon: "18톤" },
+    { id: "user-s13", nick: "대포", name: "신동혁", joinedAt: "2025-01-13T00:00:00.000Z", memberIdx: 12, primaryEq: "sky", primaryTon: "19톤" },
+    { id: "user-s14", nick: "바위", name: "권태호", joinedAt: "2025-01-14T00:00:00.000Z", memberIdx: 13, primaryEq: "sky", primaryTon: "19톤" },
+    { id: "user-s15", nick: "꺾이지않는마음", name: "황준서", joinedAt: "2025-01-15T00:00:00.000Z", memberIdx: 14, primaryEq: "sky", primaryTon: "굴절" },
+    { id: "user-s16", nick: "연습", name: "안성민", joinedAt: "2025-01-16T00:00:00.000Z", memberIdx: 15, primaryEq: "sky", primaryTon: "굴절" },
+    { id: "user-s17", nick: "배차장관리자", name: "송현우", joinedAt: "2025-01-17T00:00:00.000Z", memberIdx: 16, primaryEq: "sky", primaryTon: "1톤" },
+    { id: "user-s18", nick: "사다리왕", name: "류재혁", joinedAt: "2025-01-18T00:00:00.000Z", memberIdx: 17, primaryEq: "sky", primaryTon: "2.5톤" },
+    { id: "user-s19", nick: "황소", name: "홍성필", joinedAt: "2025-01-19T00:00:00.000Z", memberIdx: 18, primaryEq: "sky", primaryTon: "5톤" },
+    { id: "user-s20", nick: "폭풍", name: "김도현", joinedAt: "2025-01-20T00:00:00.000Z", memberIdx: 19, primaryEq: "sky", primaryTon: "3.5톤" },
+    { id: "user-s21", nick: "박기성", name: "박기성", joinedAt: "2026-02-08T09:30:00.000Z", memberIdx: 20, primaryEq: "sky", primaryTon: "3.5톤" },
+    // 사다리(고소작업차) 회원 20명
+    { id: "user-ld01", nick: "사다리에이스", name: "구본혁", joinedAt: "2025-02-01T00:00:00.000Z", memberIdx: 21, primaryEq: "ladder", primaryTon: "1톤" },
+    { id: "user-ld02", nick: "고소의달인", name: "문정환", joinedAt: "2025-02-02T00:00:00.000Z", memberIdx: 22, primaryEq: "ladder", primaryTon: "1.4톤" },
+    { id: "user-ld03", nick: "높이의왕", name: "배성호", joinedAt: "2025-02-03T00:00:00.000Z", memberIdx: 23, primaryEq: "ladder", primaryTon: "2.5톤" },
+    { id: "user-ld04", nick: "이삿짐특공대", name: "양현수", joinedAt: "2025-02-04T00:00:00.000Z", memberIdx: 24, primaryEq: "ladder", primaryTon: "3.5톤" },
+    { id: "user-ld05", nick: "안전제일", name: "노진우", joinedAt: "2025-02-05T00:00:00.000Z", memberIdx: 25, primaryEq: "ladder", primaryTon: "4.5톤" },
+    { id: "user-ld06", nick: "빠른손", name: "하동진", joinedAt: "2025-02-06T00:00:00.000Z", memberIdx: 26, primaryEq: "ladder", primaryTon: "5톤" },
+    { id: "user-ld07", nick: "꼼꼼장인", name: "추성일", joinedAt: "2025-02-07T00:00:00.000Z", memberIdx: 27, primaryEq: "ladder", primaryTon: "1톤" },
+    { id: "user-ld08", nick: "이사왕", name: "탁재민", joinedAt: "2025-02-08T00:00:00.000Z", memberIdx: 28, primaryEq: "ladder", primaryTon: "1.4톤" },
+    { id: "user-ld09", nick: "고층전문", name: "엄기훈", joinedAt: "2025-02-09T00:00:00.000Z", memberIdx: 29, primaryEq: "ladder", primaryTon: "2.5톤" },
+    { id: "user-ld10", nick: "번개사다리", name: "피승현", joinedAt: "2025-02-10T00:00:00.000Z", memberIdx: 30, primaryEq: "ladder", primaryTon: "3.5톤" },
+    { id: "user-ld11", nick: "하늘다리", name: "길태웅", joinedAt: "2025-02-11T00:00:00.000Z", memberIdx: 31, primaryEq: "ladder", primaryTon: "4.5톤" },
+    { id: "user-ld12", nick: "든든이", name: "봉세찬", joinedAt: "2025-02-12T00:00:00.000Z", memberIdx: 32, primaryEq: "ladder", primaryTon: "5톤" },
+    { id: "user-ld13", nick: "작업의신", name: "도경민", joinedAt: "2025-02-13T00:00:00.000Z", memberIdx: 33, primaryEq: "ladder", primaryTon: "1톤" },
+    { id: "user-ld14", nick: "정밀이사", name: "남궁호", joinedAt: "2025-02-14T00:00:00.000Z", memberIdx: 34, primaryEq: "ladder", primaryTon: "2.5톤" },
+    { id: "user-ld15", nick: "올라올라", name: "사공준", joinedAt: "2025-02-15T00:00:00.000Z", memberIdx: 35, primaryEq: "ladder", primaryTon: "3.5톤" },
+    { id: "user-ld16", nick: "무적사다리", name: "제갈현", joinedAt: "2025-02-16T00:00:00.000Z", memberIdx: 36, primaryEq: "ladder", primaryTon: "4.5톤" },
+    { id: "user-ld17", nick: "탑클래스", name: "선우진", joinedAt: "2025-02-17T00:00:00.000Z", memberIdx: 37, primaryEq: "ladder", primaryTon: "5톤" },
+    { id: "user-ld18", nick: "고공작업", name: "독고성", joinedAt: "2025-02-18T00:00:00.000Z", memberIdx: 38, primaryEq: "ladder", primaryTon: "1.4톤" },
+    { id: "user-ld19", nick: "사다리마스터", name: "황보건", joinedAt: "2025-02-19T00:00:00.000Z", memberIdx: 39, primaryEq: "ladder", primaryTon: "2.5톤" },
+    { id: "user-ld20", nick: "하이리프트", name: "어금호", joinedAt: "2025-02-20T00:00:00.000Z", memberIdx: 40, primaryEq: "ladder", primaryTon: "3.5톤" },
   ]
-  // 이전달까지 + 이번달(2026-02)
   const months = ["2025-11", "2025-12", "2026-01", "2026-02"]
   const scopes = ["global", "group-seed-test1"]
   const seed = [7,3,12,5,9,2,15,8,1,11,6,14,4,10,13,16,0,17,19,18,20]
@@ -449,42 +493,49 @@ function generateInitialScoreRecords(): MemberScoreRecord[] {
   for (const month of months) {
     for (const scope of scopes) {
       members.forEach((m, i) => {
-        // 해당 월 이전에 가입한 회원만 이전 달 데이터 생성
-        // 가입 월: "2026-02" 형태로 비교
         const joinMonth = m.joinedAt.slice(0, 7)
         if (month < joinMonth) return
-
-        // 이번달 가입한 회원은 가입 점수만 (활동 내역 아직 없음)
         const isCurrentMonthJoin = (month === joinMonth && month === "2026-02")
 
-        counter++
-        const s = seed[i] ?? i
-        const monthIdx = months.indexOf(month)
-        const scopeMultiplier = scope === "global" ? 1.5 : 1.0
+        // 이 회원의 차량 목록 생성
+        const vehicles = getVehiclesForMember(m.memberIdx, m.primaryEq, m.primaryTon)
 
-        const orderCount = isCurrentMonthJoin ? 0 : Math.round(((s * 3 + 2 + monthIdx * 4) % 20) * scopeMultiplier)
-        const receiveCount = isCurrentMonthJoin ? 0 : Math.round(((s * 2 + 1 + monthIdx * 3) % 15) * scopeMultiplier)
-        const orderScore = orderCount * 2
-        const receiveScore = receiveCount * 3
-        const activityScore = isCurrentMonthJoin ? 0 : Math.round(((s * 4 + 3 + monthIdx * 5) % 25) * scopeMultiplier)
-        const adj = isCurrentMonthJoin ? 0 : (i % 7 === 0 ? (monthIdx === 0 ? 5 : monthIdx === 1 ? -3 : 2) : 0)
+        vehicles.forEach((veh, vIdx) => {
+          counter++
+          const s = (seed[i] ?? i) + vIdx * 7
+          const monthIdx = months.indexOf(month)
+          const scopeMultiplier = scope === "global" ? 1.5 : 1.0
+          // 메인 차량이 점수 높고, 부차량은 낮게
+          const vehicleMultiplier = vIdx === 0 ? 1.0 : 0.4
 
-        records.push({
-          id: `score-${counter}`,
-          memberId: m.id,
-          nickname: m.nick,
-          name: m.name,
-          scope,
-          month,
-          joinedAt: m.joinedAt,
-          joinScore: 20,
-          orderCount,
-          receiveCount,
-          orderScore,
-          receiveScore,
-          activityScore,
-          adjustmentScore: adj,
-          createdAt: new Date().toISOString(),
+          const orderCount = isCurrentMonthJoin ? 0 : Math.round(((s * 3 + 2 + monthIdx * 4) % 20) * scopeMultiplier * vehicleMultiplier)
+          const receiveCount = isCurrentMonthJoin ? 0 : Math.round(((s * 2 + 1 + monthIdx * 3) % 15) * scopeMultiplier * vehicleMultiplier)
+          const orderScore = orderCount * 2
+          const receiveScore = receiveCount * 3
+          const activityScore = isCurrentMonthJoin ? 0 : Math.round(((s * 4 + 3 + monthIdx * 5) % 25) * scopeMultiplier * vehicleMultiplier)
+          const adj = isCurrentMonthJoin ? 0 : (i % 7 === 0 && vIdx === 0 ? (monthIdx === 0 ? 5 : monthIdx === 1 ? -3 : 2) : 0)
+
+          records.push({
+            id: `score-${counter}`,
+            memberId: m.id,
+            vehicleId: veh.id,
+            vehicleNumber: veh.number || `차량-${veh.id}`,
+            vehicleEquipmentType: veh.equipmentType,
+            vehicleTonnage: veh.tonnage,
+            nickname: m.nick,
+            name: m.name,
+            scope,
+            month,
+            joinedAt: m.joinedAt,
+            joinScore: 20,
+            orderCount,
+            receiveCount,
+            orderScore,
+            receiveScore,
+            activityScore,
+            adjustmentScore: adj,
+            createdAt: new Date().toISOString(),
+          })
         })
       })
     }
@@ -513,9 +564,12 @@ export const useMemberStore = create<MemberState>()(
   paymentLogs: [],
   roleChangeLogs: [],  // 관리자 역할 변경 로그
 
-  // 점수 기록 조회/관리
+  // 점수 기록 조회/관리 (차량 기준)
   getScoreRecords: (memberId, scope) => {
     return get().scoreRecords.filter((r) => r.memberId === memberId && r.scope === scope)
+  },
+  getScoreRecordsByVehicle: (vehicleId, scope) => {
+    return get().scoreRecords.filter((r) => r.vehicleId === vehicleId && r.scope === scope)
   },
   getScoreRecordsByMonth: (scope, month) => {
     return get().scoreRecords.filter((r) => r.scope === scope && r.month === month)
@@ -897,11 +951,11 @@ export const useMemberStore = create<MemberState>()(
     }),
     {
   name: "member-store",
-  version: 5,
+  version: 7,
   migrate: (persistedState: unknown, version: number) => {
   const state = persistedState as Record<string, unknown>
-  if (version < 5) {
-  // v5: user-001=김철형(로그인사용자), user-s21=박기성(신규가입) 분리
+  if (version < 7) {
+  // v7: 점수를 차량(vehicleId) 기준으로 재구성
   state.scoreRecords = initialScoreRecords
   state.members = initialMembers
   }

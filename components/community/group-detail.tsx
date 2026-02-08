@@ -72,6 +72,8 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
   const getVehiclesByOwner = useVehicleStore((s) => s.getVehiclesByOwner)
   const storeVehicles = user ? getVehiclesByOwner(user.id) : []
   const myVehicles = storeVehicles.map((v, i) => ({
+    id: v.id,
+    equipmentType: (v.equipmentType === "고소작업차" ? "sky" : "ladder") as "sky" | "ladder",
     tonnage: `${v.tonnage} ${v.equipmentType === "고소작업차" ? "스카이" : "사다리"}`,
     number: v.plateNumber,
     isMain: i === 0,

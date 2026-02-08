@@ -42,7 +42,7 @@ export function GroupMembers({ group, onBack }: GroupMembersProps) {
     isSkyOnlyGroup || m.equipment === "스카이" || m.equipment === "sky" || (!m.equipment && !isLadderOnlyGroup)
   )
   const ladderMembersForGroup = groupMembers.filter((m) =>
-    isLadderOnlyGroup || m.equipment === "사다리" || m.equipment === "ladder"
+    isLadderOnlyGroup || m.equipment === "사다리" || m.equipment === "ladder" || m.equipment === "고소작업차"
   )
   const currentMemberData = equipment === "sky" ? skyMembersForGroup : ladderMembersForGroup
   const tonnageOptions = equipment === "sky" ? SKY_MEMBER_TONNAGES : LADDER_MEMBER_TONNAGES

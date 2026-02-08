@@ -205,9 +205,10 @@ export interface Notification {
 export interface RegisteredOrder extends Job {
   registeredAt: string
   ordererId: string
+  ordererVehicleId?: string // 발주자의 차량 ID (점수 귀속용)
   feeAmount: number // 결제 팝업에서 설정한 수수료
   designatedUser?: string // 지정발주 대상자 이름
-}
+  }
 
 // 사진 저장 타입 (orderId -> workDayId -> { arrival, work })
 export type SavedPhotos = Record<string, Record<string, { arrival: string[], work: string[] }>>

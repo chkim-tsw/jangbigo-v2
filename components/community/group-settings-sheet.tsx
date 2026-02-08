@@ -3,7 +3,6 @@
 import React from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { Checkbox } from "@/components/ui/checkbox"
 import { ChevronLeft, X } from "lucide-react"
 import { useGroupStore, ATTENDANCE_OPTIONS } from "@/lib/group-store"
 import { useAuthStore } from "@/lib/auth-store"
@@ -30,8 +29,6 @@ export function GroupSettingsSheet({
   )
 
   const [settingsTab, setSettingsTab] = React.useState<"attendance" | "location">("attendance")
-  const [isSelectMode, setIsSelectMode] = React.useState(false)
-  const [selectedGroups, setSelectedGroups] = React.useState<string[]>([])
   const [showAttendanceSheet, setShowAttendanceSheet] = React.useState(false)
   const [attendanceTargetGroups, setAttendanceTargetGroups] = React.useState<string[]>([])
   const [attendanceStatus, setAttendanceStatus] = React.useState<Record<string, string | undefined>>({})
@@ -53,8 +50,6 @@ export function GroupSettingsSheet({
     setSentGroups([...new Set([...sentGroups, ...groupIds])])
     setShowAttendanceSheet(false)
     setAttendanceTargetGroups([])
-    setIsSelectMode(false)
-    setSelectedGroups([])
   }
 
   return (
@@ -85,101 +80,51 @@ export function GroupSettingsSheet({
           <div className="p-4">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-semibold">가입 카페 목록</h2>
-              <div className="flex gap-2">
-                {isSelectMode ? (
-                  <>
-                    <Button variant="outline" size="sm" className="bg-transparent" onClick={() => setIsSelectMode(false)}>
-                      취소
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={selectedGroups.length === 0}
-                      onClick={() => {
-                        setAttendanceTargetGroups(selectedGroups)
-                        setShowAttendanceSheet(true)
-                      }}
-                    >
-                      선택 전송 ({selectedGroups.length})
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button variant="outline" size="sm" className="bg-transparent" onClick={() => setIsSelectMode(true)}>
-                      선택 전송
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setAttendanceTargetGroups(attendanceGroups.map((g) => g.id))
-                        setShowAttendanceSheet(true)
-                      }}
-                    >
-                      전체 점호 전송
-                    </Button>
-                  </>
-                )}
-              </div>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setAttendanceTargetGroups(attendanceGroups.map((g) => g.id))
+                  setShowAttendanceSheet(true)
+                }}
+              >
+                전체 점호 전송
+              </Button>
             </div>
-
-            {isSelectMode && (
-              <div className="flex items-center gap-2 mb-3 pb-3 border-b border-border">
-                <Checkbox
-                  checked={selectedGroups.length === attendanceGroups.length}
-                  onCheckedChange={(checked) => {
-                    setSelectedGroups(checked ? attendanceGroups.map((g) => g.id) : [])
-                  }}
-                />
-                <span className="text-sm font-medium">전체 선택</span>
-              </div>
-            )}
 
             <div className="space-y-3">
               {attendanceGroups.map((group) => (
                 <div key={group.id} className="flex items-center justify-between py-3 border-b border-border">
-                  <div className="flex items-center gap-3">
-                    {isSelectMode && (
-                      <Checkbox
-                        checked={selectedGroups.includes(group.id)}
-                        onCheckedChange={(checked) => {
-                          setSelectedGroups(
-                            checked ? [...selectedGroups, group.id] : selectedGroups.filter((id) => id !== group.id)
-                          )
-                        }}
-                      />
-                    )}
-                    <span className="font-medium">{group.name}</span>
-                  </div>
-                  {!isSelectMode &&
-                    (attendanceStatus[group.id] ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-primary font-medium">
-                          {ATTENDANCE_OPTIONS.find((o) => o.value === attendanceStatus[group.id])?.label}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-red-500 border-red-300 hover:text-red-600 hover:bg-red-50 h-7 px-2 bg-transparent"
-                          onClick={() => {
-                            setAttendanceStatus({ ...attendanceStatus, [group.id]: undefined })
-                            setSentGroups(sentGroups.filter((id) => id !== group.id))
-                          }}
-                        >
-                          취소
-                        </Button>
-                      </div>
-                    ) : (
+                  <span className="font-medium">{group.name}</span>
+                  {attendanceStatus[group.id] ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-primary font-medium">
+                        {ATTENDANCE_OPTIONS.find((o) => o.value === attendanceStatus[group.id])?.label}
+                      </span>
                       <Button
                         variant="outline"
                         size="sm"
-                        className="bg-transparent"
+                        className="text-red-500 border-red-300 hover:text-red-600 hover:bg-red-50 h-7 px-2 bg-transparent"
                         onClick={() => {
-                          setAttendanceTargetGroups([group.id])
-                          setShowAttendanceSheet(true)
+                          setAttendanceStatus({ ...attendanceStatus, [group.id]: undefined })
+                          setSentGroups(sentGroups.filter((id) => id !== group.id))
                         }}
                       >
-                        점호 전송
+                        취소
                       </Button>
-                    ))}
+                    </div>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="bg-transparent"
+                      onClick={() => {
+                        setAttendanceTargetGroups([group.id])
+                        setShowAttendanceSheet(true)
+                      }}
+                    >
+                      점호 전송
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
