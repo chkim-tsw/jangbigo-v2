@@ -48,6 +48,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
 
   const [selectedMonth, setSelectedMonth] = React.useState(getCurrentMonth())
   const [rankingTab, setRankingTab] = React.useState<"rank" | "expected" | "adjustment">("rank")
+  const [equipmentFilter, setEquipmentFilter] = React.useState<"sky" | "ladder">("sky")
   const [showCriteriaPopup, setShowCriteriaPopup] = React.useState(false)
 
   // Score adjustment state
@@ -70,13 +71,12 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   // 해당 모임방의 점수 조정 내역
   const groupAdjustments = scoreAdjustments.filter((a) => a.groupId === group.id)
 
-  // 랭킹 계산: 차량(vehicleId) 기준 순위 (scoreAdjustments 합산 반영)
-  const rankedData = monthRecords
+  // 랭킹 계산: 차량(vehicleId) 기준 순위, 장비 타입별 필터 후 순위 산정
+  const allScoredData = monthRecords
     .map((r) => {
       const globalR = globalRecords.find((g) => g.vehicleId === r.vehicleId)
-      // 이 차량의 조정 점수 합산 (기존 adjustmentScore + 관리자가 추가한 scoreAdjustments)
       const dynamicAdj = groupAdjustments
-        .filter((a) => a.targetMemberId === r.vehicleId) // vehicleId 기준
+        .filter((a) => a.targetMemberId === r.vehicleId)
         .reduce((sum, a) => sum + a.adjustment, 0)
       const totalAdjustment = r.adjustmentScore + dynamicAdj
       const eqLabel = r.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
@@ -89,19 +89,19 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
         totalScore: r.joinScore + r.orderScore - r.receiveScore + totalAdjustment,
       }
     })
+
+  // 장비 타입별 필터 후 순위 매기기
+  const rankedData = allScoredData
+    .filter((r) => r.vehicleEquipmentType === equipmentFilter)
     .sort((a, b) => {
-      // 1. 총점 높은 순
       if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore
-      // 2. 전체 발주 개수 많은 순
       if (b.globalOrderCount !== a.globalOrderCount) return b.globalOrderCount - a.globalOrderCount
-      // 3. 전체 수주 개수 적은 순
       if (a.globalReceiveCount !== b.globalReceiveCount) return a.globalReceiveCount - b.globalReceiveCount
-      // 4. 동점이면 가입일시 빠른 순 (선착순)
       return new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime()
     })
     .map((m, idx) => ({ ...m, rank: idx + 1 }))
 
-  // 내 차량들 중 최고 순위
+  // 내 차량들 중 현재 탭의 최고 순위
   const myVehicleRanks = rankedData.filter((m) => m.memberId === "user-001")
   const myRankData = myVehicleRanks.length > 0 ? myVehicleRanks.reduce((best, cur) => cur.rank < best.rank ? cur : best) : undefined
   const totalVehicles = rankedData.length
@@ -190,6 +190,26 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
         ))}
       </div>
 
+      {/* Equipment type tabs (스카이 / 사다리) */}
+      <div className="flex border-b border-border bg-card">
+        <button
+          onClick={() => setEquipmentFilter("sky")}
+          className={`flex-1 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            equipmentFilter === "sky" ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+          }`}
+        >
+          스카이
+        </button>
+        <button
+          onClick={() => setEquipmentFilter("ladder")}
+          className={`flex-1 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            equipmentFilter === "ladder" ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+          }`}
+        >
+          사다리
+        </button>
+      </div>
+
       {/* Rank tab */}
       {rankingTab === "rank" && (
         <>
@@ -207,8 +227,9 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
               <table className="w-full text-sm">
                 <thead className="bg-muted sticky top-0">
                   <tr>
-                    <th className="py-3 px-1.5 text-center font-medium text-xs w-10">순위</th>
-                    <th className="py-3 px-1.5 text-left font-medium text-xs">이름/장비</th>
+                    <th className="py-3 px-1.5 text-center font-medium text-xs w-9">순위</th>
+                    <th className="py-3 px-1.5 text-left font-medium text-xs">차량번호</th>
+                    <th className="py-3 px-1.5 text-left font-medium text-xs">소유자</th>
                     <th className="py-3 px-1.5 text-right font-medium text-xs">발주</th>
                     <th className="py-3 px-1.5 text-right font-medium text-xs">수주</th>
                     <th className="py-3 px-1.5 text-right font-medium text-xs">조정</th>
@@ -232,9 +253,10 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                           )}
                         </td>
                         <td className="py-2.5 px-1.5 text-xs">
-                          <div className="font-medium truncate max-w-[100px]">{row.name || row.nickname}</div>
-                          <div className="text-[10px] text-muted-foreground truncate max-w-[100px]">{row.equipmentLabel}</div>
+                          <div className="font-medium truncate max-w-[80px]">{row.vehicleTonnage}</div>
+                          <div className="text-[10px] text-muted-foreground truncate max-w-[80px]">{row.vehicleNumber}</div>
                         </td>
+                        <td className="py-2.5 px-1.5 text-xs font-medium truncate max-w-[60px]">{row.name || row.nickname}</td>
                         <td className="py-2.5 px-1.5 text-right text-xs">{row.orderScore}</td>
                         <td className="py-2.5 px-1.5 text-right text-xs">{row.receiveScore}</td>
                         <td
