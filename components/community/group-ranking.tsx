@@ -55,8 +55,6 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   const [adjSearchQuery, setAdjSearchQuery] = React.useState("")
   const [selectedMemberId, setSelectedMemberId] = React.useState("")
   const [selectedMemberName, setSelectedMemberName] = React.useState("")
-  const [adjAmount, setAdjAmount] = React.useState("")
-  const [adjReason, setAdjReason] = React.useState("")
 
   // 해당 모임방 scope의 월별 점수 데이터 (해당 group.id로만 조회, 다른 모임 데이터 혼용 안 함)
   const groupScope = group.id
@@ -108,31 +106,49 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
 
 
 
-  const adjSearchResults = adjSearchQuery
-    ? monthRecords.filter((m) => {
-        const q = adjSearchQuery.toLowerCase()
-        const eqLabel = m.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
-        return (m.name || "").toLowerCase().includes(q) || m.nickname.toLowerCase().includes(q) || eqLabel.includes(q) || m.vehicleTonnage.includes(q)
-      })
-    : []
+  // 회원 검색: 이름/닉네임으로 검색하여 회원 목록 (중복 memberId 제거)
+  const adjMemberResults = React.useMemo(() => {
+    if (!adjSearchQuery) return []
+    const q = adjSearchQuery.toLowerCase()
+    const matched = monthRecords.filter((m) =>
+      (m.name || "").toLowerCase().includes(q) || m.nickname.toLowerCase().includes(q)
+    )
+    // memberId 기준 중복 제거
+    const seen = new Set<string>()
+    return matched.filter((m) => {
+      if (seen.has(m.memberId)) return false
+      seen.add(m.memberId)
+      return true
+    })
+  }, [adjSearchQuery, monthRecords])
 
-  const handleAdjustment = () => {
-    if (!selectedMemberId || !adjAmount || !adjReason) return
+  // 선택된 회원의 모든 차량 목록
+  const selectedMemberVehicles = React.useMemo(() => {
+    if (!selectedMemberId) return []
+    return monthRecords.filter((r) => r.memberId === selectedMemberId)
+  }, [selectedMemberId, monthRecords])
+
+  // 차량별 조정 점수/사유 상태
+  const [vehicleAdjustments, setVehicleAdjustments] = React.useState<Record<string, { amount: string; reason: string }>>({})
+
+  const handleVehicleAdjustment = (vehicleId: string, vehicleLabel: string) => {
+    const adj = vehicleAdjustments[vehicleId]
+    if (!adj?.amount || !adj?.reason) return
     addScoreAdjustment({
       groupId: group.id,
-      targetMemberId: selectedMemberId, // vehicleId 기준
-      targetNickname: selectedMemberName,
-      adjustment: parseInt(adjAmount),
-      reason: adjReason,
+      targetMemberId: vehicleId,
+      targetNickname: `${selectedMemberName} ${vehicleLabel}`,
+      adjustment: parseInt(adj.amount),
+      reason: adj.reason,
       adminId: "user-001",
       adminName: "김철형(방장)",
     })
-    setSelectedMemberId("")
-    setSelectedMemberName("")
-    setAdjSearchQuery("")
-    setAdjAmount("")
-    setAdjReason("")
-    alert(`${selectedMemberName}님의 점수가 ${adjAmount}점 조정되었습니다.`)
+    setVehicleAdjustments((prev) => {
+      const next = { ...prev }
+      delete next[vehicleId]
+      return next
+    })
+    alert(`${selectedMemberName} ${vehicleLabel}의 점수가 ${adj.amount}점 조정되었습니다.`)
   }
 
   const canGoNext = selectedMonth < getCurrentMonth()
@@ -190,25 +206,27 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
         ))}
       </div>
 
-      {/* Equipment type tabs (스카이 / 사다리) */}
-      <div className="flex border-b border-border bg-card">
-        <button
-          onClick={() => setEquipmentFilter("sky")}
-          className={`flex-1 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            equipmentFilter === "sky" ? "border-primary text-primary" : "border-transparent text-muted-foreground"
-          }`}
-        >
-          스카이
-        </button>
-        <button
-          onClick={() => setEquipmentFilter("ladder")}
-          className={`flex-1 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            equipmentFilter === "ladder" ? "border-primary text-primary" : "border-transparent text-muted-foreground"
-          }`}
-        >
-          사다리
-        </button>
-      </div>
+      {/* Equipment type tabs (스카이 / 사다리) - 순위, 예상 순위 탭에서만 표시 */}
+      {rankingTab !== "adjustment" && (
+        <div className="flex border-b border-border bg-card">
+          <button
+            onClick={() => setEquipmentFilter("sky")}
+            className={`flex-1 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              equipmentFilter === "sky" ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+            }`}
+          >
+            스카이
+          </button>
+          <button
+            onClick={() => setEquipmentFilter("ladder")}
+            className={`flex-1 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              equipmentFilter === "ladder" ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+            }`}
+          >
+            사다리
+          </button>
+        </div>
+      )}
 
       {/* Rank tab */}
       {rankingTab === "rank" && (
@@ -368,53 +386,79 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
                     setAdjSearchQuery(e.target.value)
                     setSelectedMemberId("")
                     setSelectedMemberName("")
+                    setVehicleAdjustments({})
                   }}
                 />
-                {adjSearchQuery && adjSearchResults.length > 0 && !selectedMemberId && (
+                {adjSearchQuery && adjMemberResults.length > 0 && !selectedMemberId && (
                   <div className="mt-1 border border-border rounded-lg bg-card max-h-40 overflow-y-auto">
-                    {adjSearchResults.map((m) => {
-                      const eqLabel = m.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
-                      return (
-                        <button
-                          key={m.vehicleId}
-                          className="w-full px-3 py-2 text-left hover:bg-muted text-sm"
-                          onClick={() => {
-                            setSelectedMemberId(m.vehicleId) // vehicleId 기준
-                            setSelectedMemberName(`${m.name || m.nickname} (${eqLabel})${m.vehicleTonnage}`)
-                            setAdjSearchQuery(`${m.name || m.nickname} (${eqLabel})${m.vehicleTonnage}`)
-                          }}
-                        >
-                          {m.name || m.nickname}
-                          <span className="text-muted-foreground ml-1">({eqLabel}){m.vehicleTonnage}</span>
-                        </button>
-                      )
-                    })}
+                    {adjMemberResults.map((m) => (
+                      <button
+                        key={m.memberId}
+                        className="w-full px-3 py-2 text-left hover:bg-muted text-sm"
+                        onClick={() => {
+                          setSelectedMemberId(m.memberId)
+                          setSelectedMemberName(m.name || m.nickname)
+                          setAdjSearchQuery(m.name || m.nickname)
+                          setVehicleAdjustments({})
+                        }}
+                      >
+                        <span className="font-medium">{m.name || m.nickname}</span>
+                        <span className="text-muted-foreground ml-1">({m.nickname})</span>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
-              {selectedMemberId && (
-                <>
-                  <div>
-                    <label className="text-sm text-muted-foreground mb-1 block">조정 점수</label>
-                    <Input
-                      type="number"
-                      placeholder="예: 10 또는 -5"
-                      value={adjAmount}
-                      onChange={(e) => setAdjAmount(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-sm text-muted-foreground mb-1 block">사유</label>
-                    <Input
-                      placeholder="점수 조정 사유 입력"
-                      value={adjReason}
-                      onChange={(e) => setAdjReason(e.target.value)}
-                    />
-                  </div>
-                  <Button className="w-full" disabled={!adjAmount || !adjReason} onClick={handleAdjustment}>
-                    점수 조정하기
-                  </Button>
-                </>
+
+              {/* 선택된 회원의 차량 목록 + 개별 조정 */}
+              {selectedMemberId && selectedMemberVehicles.length > 0 && (
+                <div className="space-y-3 mt-2">
+                  <p className="text-sm font-medium">{selectedMemberName}님의 차량 ({selectedMemberVehicles.length}대)</p>
+                  {selectedMemberVehicles.map((veh) => {
+                    const eqLabel = veh.vehicleEquipmentType === "sky" ? "스카이" : "사다리"
+                    const vehicleLabel = `(${eqLabel})${veh.vehicleTonnage}`
+                    const adj = vehicleAdjustments[veh.vehicleId] || { amount: "", reason: "" }
+                    return (
+                      <div key={veh.vehicleId} className="p-3 rounded-lg border border-border bg-muted/30 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-sm font-medium">{vehicleLabel}</span>
+                            <span className="text-xs text-muted-foreground ml-2">{veh.vehicleNumber}</span>
+                          </div>
+                          <span className="text-xs text-muted-foreground">현재 총점: {veh.joinScore + veh.orderScore - veh.receiveScore + veh.adjustmentScore}</span>
+                        </div>
+                        <div className="flex gap-2">
+                          <Input
+                            type="number"
+                            placeholder="조정 점수"
+                            className="flex-1"
+                            value={adj.amount}
+                            onChange={(e) => setVehicleAdjustments((prev) => ({
+                              ...prev,
+                              [veh.vehicleId]: { ...adj, amount: e.target.value },
+                            }))}
+                          />
+                        </div>
+                        <Input
+                          placeholder="사유 입력"
+                          value={adj.reason}
+                          onChange={(e) => setVehicleAdjustments((prev) => ({
+                            ...prev,
+                            [veh.vehicleId]: { ...adj, reason: e.target.value },
+                          }))}
+                        />
+                        <Button
+                          size="sm"
+                          className="w-full"
+                          disabled={!adj.amount || !adj.reason}
+                          onClick={() => handleVehicleAdjustment(veh.vehicleId, vehicleLabel)}
+                        >
+                          {vehicleLabel} 점수 조정
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </div>
           </div>
