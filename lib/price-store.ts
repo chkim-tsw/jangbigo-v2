@@ -203,7 +203,7 @@ const initialSkyPrices: SkyPriceEntry[] = [
     }
   },
   { 
-    id: "sky-003", equipment: "3.5톤", lengths: [28, 30, 32, 35],
+    id: "sky-003", equipment: "3.5톤", lengths: [26, 28, 30, 32, 34],
     prices: { basic: 30, halfDay: 40, hour5: 50, fullDay: 60, extraHour: 10, monthly: 1200 },
     gradeThresholds: { 
       basic: { maxOld: 249999, maxMid: 299999 },
@@ -424,7 +424,7 @@ interface PriceStore {
   getSkyFee: (grade: PriceGrade) => number
   getLadderFee: (type: "onsite" | "moving") => number
   
-  // 관리자 기능: 단가 수정
+  // 관리자 기능: 단가 ���정
   updateSkyPrice: (id: string, updates: Partial<SkyPriceEntry["prices"]>, adminId: string, adminName: string) => void
   updateLadderPrice: (id: string, updates: Partial<LadderPriceEntry["onsite"]>, adminId: string, adminName: string) => void
   updateFeeSettings: (updates: Partial<FeeSettings>, adminId: string, adminName: string) => void
@@ -730,7 +730,22 @@ export const usePriceStore = create<PriceStore>()(
       }
     }),
     {
-      name: "price-store"
+      name: "price-store",
+      version: 2,
+      migrate: (persistedState: unknown, version: number) => {
+        const state = persistedState as Record<string, unknown>
+        if (version < 2) {
+          // v2: 3.5톤 lengths 수정 [28,30,32,35] -> [26,28,30,32,34]
+          const skyPrices = state.skyPrices as SkyPriceEntry[] | undefined
+          if (skyPrices) {
+            const entry = skyPrices.find(e => e.id === "sky-003")
+            if (entry) {
+              entry.lengths = [26, 28, 30, 32, 34]
+            }
+          }
+        }
+        return state as PriceStore
+      }
     }
   )
 )
