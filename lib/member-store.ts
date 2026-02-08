@@ -424,19 +424,29 @@ interface MemberState {
 const _skyTons = ["1톤", "2.5톤", "3.5톤", "5톤", "18톤", "19톤", "굴절"]
 const _ladderTons = ["1톤", "1.4톤", "2.5톤", "3.5톤", "4.5톤", "5톤"]
 function getVehiclesForMember(memberIdx: number, primaryEquipment: "sky" | "ladder", primaryTonnage: string) {
+  // user-001(김철형): 5대 고정 (스카이 3 + 사다리 2) - vehicle-store & group-store와 일치
+  if (memberIdx === 0) {
+    return [
+      { id: "gv-0-0", equipmentType: "sky" as const, tonnage: "1톤", number: "서울78라1234" },
+      { id: "gv-0-1", equipmentType: "sky" as const, tonnage: "2톤", number: "서울90마5678" },
+      { id: "gv-0-2", equipmentType: "sky" as const, tonnage: "3.5톤", number: "13나2345" },
+      { id: "gv-0-3", equipmentType: "ladder" as const, tonnage: "1.4톤", number: "12나3452" },
+      { id: "gv-0-4", equipmentType: "ladder" as const, tonnage: "1.4톤", number: "31아2434" },
+    ]
+  }
   const s = memberIdx * 17 + 3
   const vehicleCount = 1 + (s % 3)
   const vehicles: { id: string; equipmentType: "sky" | "ladder"; tonnage: string; number: string }[] = []
   vehicles.push({ id: `gv-${memberIdx}-0`, equipmentType: primaryEquipment, tonnage: primaryTonnage, number: "" })
   for (let v = 1; v < vehicleCount; v++) {
-    const isOtherType = (s + v) % 2 === 0
-    const eqType: "sky" | "ladder" = isOtherType ? (primaryEquipment === "sky" ? "ladder" : "sky") : primaryEquipment
-    const tonList = eqType === "sky" ? _skyTons : _ladderTons
-    const ton = tonList[(memberIdx + v * 3) % tonList.length]
-    vehicles.push({ id: `gv-${memberIdx}-${v}`, equipmentType: eqType, tonnage: ton, number: "" })
+  const isOtherType = (s + v) % 2 === 0
+  const eqType: "sky" | "ladder" = isOtherType ? (primaryEquipment === "sky" ? "ladder" : "sky") : primaryEquipment
+  const tonList = eqType === "sky" ? _skyTons : _ladderTons
+  const ton = tonList[(memberIdx + v * 3) % tonList.length]
+  vehicles.push({ id: `gv-${memberIdx}-${v}`, equipmentType: eqType, tonnage: ton, number: "" })
   }
   return vehicles
-}
+  }
 
 function generateInitialScoreRecords(): MemberScoreRecord[] {
   // 회원 + 차량 매핑 (memberIdx는 group-store의 generateSeedVehicles에 전달한 값과 동일)
@@ -951,11 +961,11 @@ export const useMemberStore = create<MemberState>()(
     }),
     {
   name: "member-store",
-  version: 7,
+  version: 8,
   migrate: (persistedState: unknown, version: number) => {
   const state = persistedState as Record<string, unknown>
-  if (version < 7) {
-  // v7: 점수를 차량(vehicleId) 기준으로 재구성
+  if (version < 8) {
+  // v8: user-001 차량 5대로 확장 (스카이 3 + 사다리 2)
   state.scoreRecords = initialScoreRecords
   state.members = initialMembers
   }

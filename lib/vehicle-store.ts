@@ -36,7 +36,7 @@ interface VehicleStore {
   getVehicleById: (vehicleId: string) => Vehicle | undefined
 }
 
-// 김철형(user-001)의 시드 차량 데이터
+// 김철형(user-001)의 시드 차량 데이터 (5대: 스카이 3 + 사다리 2)
 const seedVehicles: Vehicle[] = [
   {
     id: "veh-seed-001",
@@ -69,6 +69,54 @@ const seedVehicles: Vehicle[] = [
     options: [],
     photos: [],
     createdAt: "2024-09-15T10:00:00.000Z",
+  },
+  {
+    id: "veh-seed-003",
+    ownerId: "user-001",
+    plateNumber: "13나2345",
+    verified: true,
+    equipmentType: "고소작업차",
+    tonnage: "3.5톤",
+    maxBoomLength: "45m",
+    skyType: "직진",
+    manufacturer: "한국특장",
+    garage: "서울 강남",
+    year: 2022,
+    options: [],
+    photos: [],
+    createdAt: "2024-10-10T09:00:00.000Z",
+  },
+  {
+    id: "veh-seed-004",
+    ownerId: "user-001",
+    plateNumber: "12나3452",
+    verified: true,
+    equipmentType: "사다리차",
+    tonnage: "1.4톤",
+    maxFloor: "14층",
+    ladderWorkType: "둘다",
+    manufacturer: "삼성특장",
+    garage: "서울 강남",
+    year: 2020,
+    options: [],
+    photos: [],
+    createdAt: "2024-11-05T09:00:00.000Z",
+  },
+  {
+    id: "veh-seed-005",
+    ownerId: "user-001",
+    plateNumber: "31아2434",
+    verified: true,
+    equipmentType: "사다리차",
+    tonnage: "1.4톤",
+    maxFloor: "14층",
+    ladderWorkType: "현장",
+    manufacturer: "동양특장",
+    garage: "서울 강남",
+    year: 2021,
+    options: [],
+    photos: [],
+    createdAt: "2024-12-01T09:00:00.000Z",
   },
 ]
 
@@ -112,11 +160,11 @@ export const useVehicleStore = create<VehicleStore>()(persist((set, get) => ({
 }),
 {
   name: "vehicle-store",
-  version: 2,
+  version: 3,
   migrate: (persistedState: unknown, version: number) => {
     const state = persistedState as Record<string, unknown>
-    if (version < 2) {
-      // v2: 시드 차량 데이터 추가 (김철형 user-001)
+    if (version < 3) {
+      // v3: 시드 차량 5대로 확장 (스카이 3 + 사다리 2)
       state.vehicles = seedVehicles
     }
     return state

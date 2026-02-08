@@ -122,10 +122,16 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
     })
   }, [adjSearchQuery, monthRecords])
 
-  // 선택된 회원의 모든 차량 목록
+  // 선택된 회원의 모든 차량 목록 (vehicleId 기준 중복 제거)
   const selectedMemberVehicles = React.useMemo(() => {
     if (!selectedMemberId) return []
-    return monthRecords.filter((r) => r.memberId === selectedMemberId)
+    const records = monthRecords.filter((r) => r.memberId === selectedMemberId)
+    const seen = new Set<string>()
+    return records.filter((r) => {
+      if (seen.has(r.vehicleId)) return false
+      seen.add(r.vehicleId)
+      return true
+    })
   }, [selectedMemberId, monthRecords])
 
   // 차량별 조정 점수/사유 상태
@@ -233,7 +239,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
         <>
           {myRankData && (
             <div className="px-4 py-2 bg-blue-50 text-primary text-sm font-medium">
-              내 최고 순위 {myRankData.rank}/{totalVehicles} ({myRankData.equipmentLabel})
+              내 최고 순위 {myRankData.rank}/{totalVehicles} ({myRankData.vehicleTonnage} {myRankData.vehicleNumber})
             </div>
           )}
       <div className="flex-1 overflow-y-auto pb-20">
@@ -301,7 +307,7 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
             <div className="space-y-2 mb-4">
               {myVehicleRanks.map((vr) => (
                 <div key={vr.vehicleId} className={`rounded-lg p-3 text-center ${vr.vehicleId === myRankData?.vehicleId ? "bg-primary/10 border border-primary/30" : "bg-muted/50"}`}>
-                  <p className="text-xs text-muted-foreground">{vr.equipmentLabel}</p>
+                  <p className="text-xs text-muted-foreground">{vr.vehicleTonnage} {vr.vehicleNumber}</p>
                   <p className="text-2xl font-bold text-primary">{vr.rank}위</p>
                   <p className="text-xs text-muted-foreground">/ 총 {totalVehicles}대</p>
                 </div>

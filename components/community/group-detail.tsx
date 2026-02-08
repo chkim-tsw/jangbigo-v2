@@ -17,6 +17,7 @@ import {
   BellOff,
   Settings2,
   Check,
+  X,
 } from "lucide-react"
 import {
   Dialog,
@@ -59,6 +60,8 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
   const [editNickname, setEditNickname] = React.useState("에이스")
   const [showMonthlyFeeDialog, setShowMonthlyFeeDialog] = React.useState(false)
   const [monthlyFeeInput, setMonthlyFeeInput] = React.useState(group.monthlyFee || "")
+  const [showEditVehicles, setShowEditVehicles] = React.useState(false)
+  const [mainVehicleId, setMainVehicleId] = React.useState<string>("veh-seed-001")
 
   const pendingCount = joinRequests.filter((r) => r.groupId === group.id && r.status === "pending").length
   const groupAlerts = eventAlerts.filter((a) => a.groupId === group.id)
@@ -71,12 +74,12 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
 
   const getVehiclesByOwner = useVehicleStore((s) => s.getVehiclesByOwner)
   const storeVehicles = user ? getVehiclesByOwner(user.id) : []
-  const myVehicles = storeVehicles.map((v, i) => ({
+  const myVehicles = storeVehicles.map((v) => ({
     id: v.id,
     equipmentType: (v.equipmentType === "고소작업차" ? "sky" : "ladder") as "sky" | "ladder",
     tonnage: `${v.tonnage} ${v.equipmentType === "고소작업차" ? "스카이" : "사다리"}`,
     number: v.plateNumber,
-    isMain: i === 0,
+    isMain: v.id === mainVehicleId,
   }))
 
   return (
@@ -230,12 +233,17 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
               </button>
             </div>
             <div className="pt-2 border-t border-border">
-              <span className="text-muted-foreground text-sm">내 활동 차량</span>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground text-sm">내 활동 차량</span>
+                <button onClick={() => setShowEditVehicles(true)} className="text-primary text-sm">
+                  {"수정 >"}
+                </button>
+              </div>
               <div className="mt-2 space-y-2">
                 {myVehicles.map((vehicle, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <span className="font-medium">{vehicle.tonnage}</span>
-                    <span>{vehicle.number}</span>
+                    <span className="text-sm">{vehicle.number}</span>
                     {vehicle.isMain && (
                       <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded">대표차량</span>
                     )}
@@ -306,6 +314,60 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
                 수정
               </Button>
             </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Edit vehicles modal */}
+      {showEditVehicles && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
+          <Card className="w-full max-w-md rounded-b-none rounded-t-2xl p-6 max-h-[80vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-semibold text-lg">내 활동 차량 수정</h3>
+              <button onClick={() => setShowEditVehicles(false)} className="text-muted-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">대표차량을 선택해주세요. 대표차량은 순위표에서 우선 표시됩니다.</p>
+            <div className="space-y-3">
+              {myVehicles.map((vehicle) => (
+                <button
+                  key={vehicle.id}
+                  onClick={() => setMainVehicleId(vehicle.id)}
+                  className={`w-full flex items-center gap-3 p-3 rounded-lg border text-left transition-colors ${
+                    vehicle.id === mainVehicleId
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:bg-muted/50"
+                  }`}
+                >
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                    vehicle.id === mainVehicleId ? "border-primary" : "border-muted-foreground/30"
+                  }`}>
+                    {vehicle.id === mainVehicleId && (
+                      <div className="w-3 h-3 rounded-full bg-primary" />
+                    )}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{vehicle.tonnage}</span>
+                      <span className="text-sm text-muted-foreground">{vehicle.number}</span>
+                    </div>
+                  </div>
+                  {vehicle.id === mainVehicleId && (
+                    <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded flex-shrink-0">대표차량</span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <Button
+              className="w-full mt-6"
+              onClick={() => {
+                alert("대표차량이 변경되었습니다.")
+                setShowEditVehicles(false)
+              }}
+            >
+              저장
+            </Button>
           </Card>
         </div>
       )}
