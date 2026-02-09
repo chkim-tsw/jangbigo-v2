@@ -84,6 +84,9 @@ export interface Group {
   attendanceTime: string
   bankInfo?: GroupBankInfo
   members: GroupMember[]
+  // 연합모임방 관계
+  allianceGroupIds?: string[]     // 연합 모임방 ID 목록 (전파 우선순위 순서)
+  parentAllianceId?: string       // 연합 그룹의 대표 ID (있으면 연합 소속)
 }
 
 export interface GroupAnnouncement {
@@ -119,7 +122,10 @@ export interface GroupMatchingRule {
   orderScoreTable: Record<string, Record<string, Record<string, number>>>
   acceptDeductionTable: Record<string, Record<string, Record<string, number>>>
   feeTable: Record<string, string>
-}
+  // 전체발주 전환 관련
+  allowPublicFallback: boolean       // 모임방 매칭 실패 시 전체발주 전환 허용 여부
+  publicFallbackTimeMinutes: number  // 전환 대기 시간 (분)
+  }
 
 // GroupRankingEntry는 member-store의 MemberScoreRecord로 대체됨
 // 순위 조회: useMemberStore().getScoreRecordsByMonth(groupId, month)
@@ -427,7 +433,7 @@ const initialLadderMembers: Omit<GroupMember, "id" | "groupId" | "joinedAt" | "i
   { memberId: "user-ld15", nickname: "올라올라", name: "사공준", role: "member", attendanceStatus: "full_day", equipment: "고소작업차", tonnage: "3.5톤", garage: "경기 평택", phone: "010-9001-0015", account: "우리 789-012-0015" },
   { memberId: "user-ld16", nickname: "무적사다리", name: "제갈현", role: "member", attendanceStatus: "monthly", equipment: "고소작업차", tonnage: "4.5톤", garage: "서울 도봉", phone: "010-9001-0016", account: "하나 789-012-0016" },
   { memberId: "user-ld17", nickname: "탑클래스", name: "선우진", role: "member", attendanceStatus: "full_day", equipment: "고소작업차", tonnage: "5톤", garage: "경기 오산", phone: "010-9001-0017", account: "국민 789-012-0017" },
-  { memberId: "user-ld18", nickname: "고공작업", name: "독고성", role: "member", attendanceStatus: "morning", equipment: "고소작업차", tonnage: "1.4톤", garage: "서울 강북", phone: "010-9001-0018", account: "신한 789-012-0018" },
+  { memberId: "user-ld18", nickname: "고공작��", name: "독고성", role: "member", attendanceStatus: "morning", equipment: "고소작업차", tonnage: "1.4톤", garage: "서울 강북", phone: "010-9001-0018", account: "신한 789-012-0018" },
   { memberId: "user-ld19", nickname: "사다리마스터", name: "황보건", role: "member", attendanceStatus: "full_day", equipment: "고소작업차", tonnage: "2.5톤", garage: "경기 양주", phone: "010-9001-0019", account: "우리 789-012-0019" },
   { memberId: "user-ld20", nickname: "하이리프트", name: "어금호", role: "member", attendanceStatus: null, equipment: "고소작업차", tonnage: "3.5톤", garage: "인천 미추홀", phone: "010-9001-0020", account: "하나 789-012-0020" },
 ]
@@ -774,11 +780,13 @@ export const useGroupStore = create<GroupStore>()(persist((set, get) => ({
         useCashPoint: true,
         eventAlert: true,
         extensionFee: true,
-        orderScoreTable: {},
-        acceptDeductionTable: {},
-        feeTable: {},
-        ...data,
-      }
+  orderScoreTable: {},
+  acceptDeductionTable: {},
+  feeTable: {},
+  allowPublicFallback: true,
+  publicFallbackTimeMinutes: 30,
+  ...data,
+  }
       return { matchingRules: [...state.matchingRules, newRule] }
     })
   },

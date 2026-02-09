@@ -270,6 +270,11 @@ interface OrderStore {
   markNotificationRead: (id: string) => void
   markAllNotificationsRead: () => void
   
+  // 모임방 발주 전용
+  checkGroupMatchingTimeout: () => void                // 매칭 타임아웃 체크
+  expandToPublicOrder: (orderId: string) => boolean    // 전체발주 전환
+  forwardToAllianceGroup: (orderId: string) => boolean // 연합모임방 전파
+  
   // 데이터 초기화 (테스트용)
   resetStore: () => void
 }
@@ -291,10 +296,23 @@ export const useOrderStore = create<OrderStore>()(
 // 발주 등록
   registerOrder: (orderData) => {
   const orderId = `order-${Date.now()}`
+  
+  // 모임방 발주 시 매칭 마감 시간 설정 (기본 30분)
+  let groupMatchingDeadline: string | undefined
+  if (orderData.isGroupOrder && orderData.sourceGroupId) {
+    const { useGroupStore } = require("@/lib/group-store")
+    const groupStore = useGroupStore.getState()
+    const rule = groupStore.getMatchingRule(orderData.sourceGroupId)
+    const timeoutMinutes = rule?.publicFallbackTimeMinutes ?? 30
+    const deadline = new Date(Date.now() + timeoutMinutes * 60 * 1000)
+    groupMatchingDeadline = deadline.toISOString()
+  }
+  
   const newOrder: RegisteredOrder = {
   ...orderData,
   id: orderId,
   registeredAt: new Date().toISOString(),
+  ...(groupMatchingDeadline ? { groupMatchingDeadline } : {}),
   }
   
   // 지정발주인 경우 알림 추가
@@ -823,7 +841,7 @@ export const useOrderStore = create<OrderStore>()(
             const remainingWorkDays = allWorkDays.filter(wd => wd.status !== "completed")
             const completedDays = allWorkDays.length - remainingWorkDays.length
             
-            // 재발주할 작업일이 없으면 (모두 완료됨) 재발주 안함
+            // 재발주할 작업일이 없��면 (모두 완료됨) 재발주 안함
             if (remainingWorkDays.length === 0) {
               get().addNotification({
                 type: "cancel_approved",
@@ -1002,6 +1020,95 @@ export const useOrderStore = create<OrderStore>()(
         }))
       },
       
+      // 모임방 매칭 타임아웃 체크 - 매칭 실패 시 연합/전체 전파
+      checkGroupMatchingTimeout: () => {
+        const state = get()
+        const now = new Date()
+        
+        state.registeredOrders.forEach((order) => {
+          if (!order.isGroupOrder || order.matchingStatus !== "pending" || order.expandedToPublic) return
+          if (!order.groupMatchingDeadline) return
+          
+          const deadline = new Date(order.groupMatchingDeadline)
+          if (now < deadline) return // 아직 마감 전
+          
+          // 1. 연합모임방 있으면 다음 연합으로 전파
+          if (order.allianceGroupIds && order.allianceGroupIds.length > 0) {
+            const currentPhase = order.alliancePhase ?? 0
+            if (currentPhase < order.allianceGroupIds.length) {
+              get().forwardToAllianceGroup(order.id)
+              return
+            }
+          }
+          
+          // 2. 연합 모두 실패 또는 연합 없음 -> 전체발주 전환 체크
+          if (order.expandToPublicChecked) {
+            get().expandToPublicOrder(order.id)
+          }
+        })
+      },
+
+      // 모임방 발주 -> 전체발주 전환
+      expandToPublicOrder: (orderId: string) => {
+        const state = get()
+        const order = state.registeredOrders.find((o) => o.id === orderId)
+        if (!order || !order.isGroupOrder) return false
+        
+        set((state) => ({
+          registeredOrders: state.registeredOrders.map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  expandedToPublic: true,
+                  isGroupOrder: false,
+                  orderType: "normal" as const,
+                  currentGroupId: undefined,
+                  alliancePhase: undefined,
+                }
+              : o
+          ),
+        }))
+        
+        // 전체발주 전환 알림
+        get().addNotification({
+          type: "auto_reorder",
+          title: "전체발주 전환",
+          message: `[${order.groupName || "모임방"}] 매칭 실패로 전체발주로 전환되었습니다.`,
+          orderId,
+        })
+        
+        return true
+      },
+      
+      // 연합모임방 전파
+      forwardToAllianceGroup: (orderId: string) => {
+        const state = get()
+        const order = state.registeredOrders.find((o) => o.id === orderId)
+        if (!order || !order.allianceGroupIds || !order.allianceGroupIds.length) return false
+        
+        const currentPhase = order.alliancePhase ?? 0
+        const nextPhase = currentPhase + 1
+        
+        if (nextPhase > order.allianceGroupIds.length) return false
+        
+        const nextGroupId = order.allianceGroupIds[nextPhase - 1]
+        
+        set((state) => ({
+          registeredOrders: state.registeredOrders.map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  currentGroupId: nextGroupId,
+                  alliancePhase: nextPhase,
+                  // 수수료 규칙은 최초 모임방 것을 유지 (sourceGroupFeeTable)
+                }
+              : o
+          ),
+        }))
+        
+        return true
+      },
+
       resetStore: () => {
         set({
           myOrders: [],

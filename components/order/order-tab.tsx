@@ -29,7 +29,8 @@ import { useOrderStore } from "@/lib/order-store"
 import { useAuthStore } from "@/lib/auth-store"
 import { usePriceStore } from "@/lib/price-store"
 import { LoginScreen } from "@/components/auth/login-screen"
-import { FeePolicy } from "@/lib/policies/matching-policy"
+  import { FeePolicy, calculateGroupFee, calculatePublicFee, priceTierToFeeTableKey, priceTierToPublicTier, workDurationToFeeTableKey } from "@/lib/policies/matching-policy"
+  import { useGroupStore } from "@/lib/group-store"
 import { type PriceTier as PriceTierType } from "@/lib/price-tables"
   import {
   calculateLadderOnsitePrice,
@@ -436,6 +437,11 @@ export function OrderTab({ onNavigate }: OrderTabProps) {
   const [selectedEquipmentType, setSelectedEquipmentType] = useState<"스카이" | "사다리" | "">("")
   const [selectedLadderType, setSelectedLadderType] = useState<"이삿짐" | "현장" | "">("")
   const [selectedMoim, setSelectedMoim] = useState("")
+  // 모임방 발주: 수수료 및 전체발주 전환
+  const [groupFeeAmount, setGroupFeeAmount] = useState(0)
+  const [groupFeeIsZero, setGroupFeeIsZero] = useState(false)
+  const [expandToPublicChecked, setExpandToPublicChecked] = useState(false)
+  const [publicFallbackFee, setPublicFallbackFee] = useState(0)
   
   // 순차 프로세스 진행 여부 (발주대상 모달이 처음부터 열려있으므로 true로 시작)
   const [isSequentialFlow, setIsSequentialFlow] = useState(true)
@@ -598,12 +604,26 @@ const handleSubmit = () => {
     // 발주 등록
     const { registerOrder } = useOrderStore.getState()
     
-// 수수료 계산 (총작업금액 10% + 단가별/유형별 수수료)
-  // 스카이: 10% + 단가별(신2만/중1만/구0)
-  // 사다리: 10% + 유형별(이삿짐3천/현장5천)
-  const feeAmount = selectedEquipmentType === "스카이"
-  ? (skyFeeEnabled ? skyCalculatedFee : 0)
-  : (ladderFeeEnabled ? ladderCalculatedFee : 0)
+// 수수료 계산 - 모임방 발주 시 모임방 feeTable 기반, 전체발주 시 기존 방식
+  let feeAmount: number
+  if (selectedOrderTarget === "모임방" && groupFeeAmount > 0) {
+    feeAmount = groupFeeAmount
+  } else if (selectedOrderTarget === "모임방" && groupFeeIsZero) {
+    feeAmount = 0
+  } else {
+    feeAmount = selectedEquipmentType === "스카이"
+      ? (skyFeeEnabled ? skyCalculatedFee : 0)
+      : (ladderFeeEnabled ? ladderCalculatedFee : 0)
+  }
+  
+  // 모임방 발주 시 추가 정보 준비
+  const groupStore = useGroupStore.getState()
+  const selectedGroup = selectedOrderTarget === "모임방" 
+    ? groupStore.myGroups.find(g => g.name === selectedMoim) 
+    : undefined
+  const groupRule = selectedGroup 
+    ? groupStore.getMatchingRule(selectedGroup.id) 
+    : undefined
     
 const orderData = {
   orderNumber: String(Date.now()).slice(-5),
@@ -638,13 +658,25 @@ const orderData = {
       matchingStatus: "pending" as "pending" | "matched" | "completed",
       hasEnoughPoints: true,
 orderType: formData.designatedUser ? "designated" : (selectedOrderTarget === "전체" ? "normal" : selectedOrderTarget === "모임방" ? "group" : "normal"),
+      groupId: selectedGroup?.id,
       groupName: selectedOrderTarget === "모임방" ? selectedMoim : undefined,
+      isGroupOrder: selectedOrderTarget === "모임방",
       isDesignated: !!formData.designatedUser,
       designatedTo: formData.designatedUser,
       designatedUser: formData.designatedUser,
       feeAmount,
       sitePhone: selectedEquipmentType === "사다리" ? ladderContact : skyContact,
       contactPhone: selectedEquipmentType === "사다리" ? ladderContact : skyContact,
+      // 모임방 발주 확장 필드
+      sourceGroupId: selectedGroup?.id,
+      sourceGroupName: selectedGroup?.name,
+      sourceGroupFeeTable: groupRule?.feeTable,
+      currentGroupId: selectedGroup?.id,
+      groupFeeAmount: selectedOrderTarget === "모임방" ? feeAmount : undefined,
+      expandToPublicChecked: selectedOrderTarget === "모임방" ? expandToPublicChecked : undefined,
+      publicFallbackFee: selectedOrderTarget === "모임방" && expandToPublicChecked ? publicFallbackFee : undefined,
+      allianceGroupIds: selectedGroup?.allianceGroupIds,
+      alliancePhase: 0,
     }
     
     // 사다리의 경우 톤수 재설정
@@ -1246,6 +1278,39 @@ if (isSequentialFlow) {
   const workType = selectedLadderType === "이삿짐" ? "moving" : "onSite"
   const feeResult = PriceService.calculateLadderFee(priceInWon, workType as "moving" | "onSite")
   setLadderCalculatedFee(feeResult.totalFee)
+  
+  // 모임방 발주 시 모임방 수수료 계산
+  if (selectedOrderTarget === "모임방" && selectedMoim) {
+    const gs = useGroupStore.getState()
+    const group = gs.myGroups.find(g => g.name === selectedMoim)
+    if (group) {
+      const rule = gs.getMatchingRule(group.id)
+      if (rule?.feeTable) {
+        const workTimeKey = workDurationToFeeTableKey(ladderWorkDuration || "하루", "사다리")
+        const priceTierKey = selectedLadderType === "이삿짐" ? "이삿짐" : "현장"
+        const groupFeeResult = calculateGroupFee({
+          equipmentType: "사다리",
+          workTime: workTimeKey,
+          priceTier: priceTierKey as any,
+          amount: price,
+          feeTable: rule.feeTable,
+        })
+        setGroupFeeAmount(groupFeeResult.feeAmount)
+        setGroupFeeIsZero(groupFeeResult.isZeroFee)
+      } else {
+        setGroupFeeAmount(0)
+        setGroupFeeIsZero(true)
+      }
+      // 전체발주 전환 시 예상 수수료
+      const publicResult = calculatePublicFee({
+        equipmentType: "사다리",
+        tier: "mid",
+        amount: price,
+        workType: selectedLadderType === "이삿짐" ? "moving" : "onsite",
+      })
+      setPublicFallbackFee(publicResult.feeAmount)
+    }
+  }
   
   setShowLadderAmountModal(false)
   setTimeout(() => setShowLadderPaymentModal(true), 300)
@@ -2876,6 +2941,39 @@ value={
   setSkyPriceTier(tier)
   setSkyCalculatedFee(feeResult.totalFee)
   
+  // 모임방 발주 시 모임방 수수료 계산
+  if (selectedOrderTarget === "모임방" && selectedMoim) {
+    const gs = useGroupStore.getState()
+    const group = gs.myGroups.find(g => g.name === selectedMoim)
+    if (group) {
+      const rule = gs.getMatchingRule(group.id)
+      if (rule?.feeTable) {
+        const workTimeKey = workDurationToFeeTableKey(skyWorkDuration || "하루", "스카이")
+        const tierKey = priceTierToFeeTableKey(tier === "new" ? "premium" : tier === "old" ? "economy" : "standard")
+        const groupFeeResult = calculateGroupFee({
+          equipmentType: "스카이",
+          workTime: workTimeKey,
+          priceTier: tierKey,
+          amount: price,
+          feeTable: rule.feeTable,
+        })
+        setGroupFeeAmount(groupFeeResult.feeAmount)
+        setGroupFeeIsZero(groupFeeResult.isZeroFee)
+      } else {
+        setGroupFeeAmount(0)
+        setGroupFeeIsZero(true)
+      }
+      // 전체발주 전환 시 예상 수수료
+      const publicTier = priceTierToPublicTier(tier === "new" ? "premium" : tier === "old" ? "economy" : "standard")
+      const publicResult = calculatePublicFee({
+        equipmentType: "스카이",
+        tier: publicTier,
+        amount: price,
+      })
+      setPublicFallbackFee(publicResult.feeAmount)
+    }
+  }
+  
   setShowTotalAmountModal(false)
   if (isSequentialFlow) {
   setTimeout(() => setShowPaymentModal(true), 300)
@@ -2947,6 +3045,37 @@ value={
               </div>
             )
           })()}
+
+          {/* 모임방 발주 수수료 정보 */}
+          {selectedOrderTarget === "모임방" && selectedMoim && (
+            <div className="bg-blue-50 rounded-xl p-3 mb-6 text-xs space-y-2">
+              <p className="font-semibold text-sm text-foreground mb-1">[{selectedMoim}] 모임방 수수료</p>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">모임방 수수료</span>
+                <span className="font-semibold text-primary">
+                  {groupFeeIsZero ? "없음 (0원)" : `${groupFeeAmount.toLocaleString()}원`}
+                </span>
+              </div>
+              <div className="border-t border-blue-200 my-1.5" />
+              {/* 전체발주 전환 체크박스 */}
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={expandToPublicChecked}
+                  onChange={(e) => setExpandToPublicChecked(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-primary"
+                />
+                <div>
+                  <span className="text-sm font-medium">매칭 실패 시 전체발주로 전환</span>
+                  {expandToPublicChecked && (
+                    <div className="mt-1 text-muted-foreground">
+                      전체발주 수수료: <span className="font-semibold text-orange-600">{publicFallbackFee.toLocaleString()}원</span>
+                    </div>
+                  )}
+                </div>
+              </label>
+            </div>
+          )}
 
           {/* 결제방식 */}
           <div className="mb-6">
@@ -3743,6 +3872,36 @@ value={
             )
           })()}
 
+          {/* 모임방 발주 수수료 정보 (사다리) */}
+          {selectedOrderTarget === "모임방" && selectedMoim && (
+            <div className="bg-blue-50 rounded-xl p-3 mb-6 text-xs space-y-2">
+              <p className="font-semibold text-sm text-foreground mb-1">[{selectedMoim}] 모임방 수수료</p>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">모임방 수수료</span>
+                <span className="font-semibold text-primary">
+                  {groupFeeIsZero ? "없음 (0원)" : `${groupFeeAmount.toLocaleString()}원`}
+                </span>
+              </div>
+              <div className="border-t border-blue-200 my-1.5" />
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={expandToPublicChecked}
+                  onChange={(e) => setExpandToPublicChecked(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-primary"
+                />
+                <div>
+                  <span className="text-sm font-medium">매칭 실패 시 전체발주로 전환</span>
+                  {expandToPublicChecked && (
+                    <div className="mt-1 text-muted-foreground">
+                      전체발주 수수료: <span className="font-semibold text-orange-600">{publicFallbackFee.toLocaleString()}원</span>
+                    </div>
+                  )}
+                </div>
+              </label>
+            </div>
+          )}
+
           {/* 결제방식 */}
           <div className="mb-6">
             <p className="text-sm font-medium mb-3">결제방식</p>
@@ -4183,7 +4342,7 @@ value={
                 { id: "c27", name: "안지훈", phone: "010-8989-0101", lastDate: "2025-11-08", workInfo: "스카이 5톤 38M · 서울 광진구" },
                 { id: "c28", name: "서준호", phone: "010-9090-1212", lastDate: "2025-11-05", workInfo: "사다리 11층 · 경기 구리시" },
                 { id: "c29", name: "강민재", phone: "010-0101-2323", lastDate: "2025-11-03", workInfo: "스카이 18톤 70M · 서울 용산구" },
-                { id: "c30", name: "문성훈", phone: "010-1313-2424", lastDate: "2025-11-01", workInfo: "사다리 13층 · 인천 연수구" },
+                { id: "c30", name: "문성훈", phone: "010-1313-2424", lastDate: "2025-11-01", workInfo: "사다리 13층 · 인천 ��수구" },
                 { id: "c31", name: "이현준", phone: "010-2424-3535", lastDate: "2025-10-28", workInfo: "스카이 2.5톤 25M · 경기 남양주시" },
                 { id: "c32", name: "김태영", phone: "010-3535-4646", lastDate: "2025-10-25", workInfo: "사다리 19층 · 서울 은평구" },
                 { id: "c33", name: "박현석", phone: "010-4646-5757", lastDate: "2025-10-22", workInfo: "스카이 5톤 45M · 경기 용인시" },
@@ -4407,7 +4566,29 @@ setShowDesignatedOrderModal(false)
             </svg>
           </div>
 <h3 className="text-xl font-bold text-foreground mb-2">{isEditMode ? "수정 완료" : "발주 완료"}</h3>
-  <p className="text-muted-foreground mb-6">{isEditMode ? "발주가 성공적으로 수정되었습니다." : "발주가 성공적으로 등록되었습니다."}</p>
+  <p className="text-muted-foreground mb-2">{isEditMode ? "발주가 성공적으로 수정되었습니다." : "발주가 성공적으로 등록되었습니다."}</p>
+  
+  {/* 모임방 발주 시 수수료 정보 표시 */}
+  {selectedOrderTarget === "모임방" && selectedMoim && (
+    <div className="bg-muted/50 rounded-xl p-3 mb-4 text-left text-xs space-y-1.5">
+      <p className="font-semibold text-sm">[{selectedMoim}] 모임방 발주</p>
+      <div className="flex justify-between">
+        <span className="text-muted-foreground">모임방 수수료</span>
+        <span className="font-medium">{groupFeeIsZero ? "0원" : `${groupFeeAmount.toLocaleString()}원`}</span>
+      </div>
+      {expandToPublicChecked && (
+        <>
+          <div className="border-t border-border my-1" />
+          <div className="flex justify-between text-orange-600">
+            <span>전체발주 전환 시 수수료</span>
+            <span className="font-medium">{publicFallbackFee.toLocaleString()}원</span>
+          </div>
+          <p className="text-muted-foreground mt-1">매칭 실패 시 자동으로 전체발주로 전환됩니다.</p>
+        </>
+      )}
+    </div>
+  )}
+  
           <Button className="w-full h-12 text-base font-semibold rounded-xl" onClick={handleSuccessConfirm}>
             확인
           </Button>
