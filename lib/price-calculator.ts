@@ -407,6 +407,19 @@ export function parseLengthToNumber(lengthStr: string): number {
   return match ? parseInt(match[1], 10) : 0
 }
 
+// 작업시간 문자열에서 일수 추출 (다일 여부 판단용)
+// "5일" -> 5, "3일" -> 3, "하루" -> 1, "반나절" -> 0 (일 단위 아님)
+export function extractDaysFromWorkDuration(duration: string): number {
+  if (!duration) return 0
+  const dayMatch = duration.match(/(\d+)\s*일/)
+  if (dayMatch) {
+    const days = parseInt(dayMatch[1], 10)
+    return days >= 2 ? days : 0 // 2일 이상만 다일로 처리, "1일"은 하루
+  }
+  if (duration.includes("월대") || (duration.includes("월") && !duration.includes("반나절"))) return 22
+  return 0
+}
+
 // 시간 문자열을 숫자로 파싱 (예: "5시간" -> 5, "반나절" -> 4, "하루" -> 8, "오전"/"오후" -> 4)
 export function parseHoursFromDuration(duration: string): number {
   if (!duration) return 8
@@ -463,6 +476,8 @@ export function calculateSkyPriceForOrder(
 ): {
   basePrice: number
   totalPrice: number
+  days?: number
+  dailyRate?: number
   nightInfo?: {
   dayHours: number
   nightHours: number
@@ -497,25 +512,62 @@ export function calculateSkyPriceForOrder(
   
   if (!ton || length === 0) return null
   
-  // 2. 작업소요에서 시간 추출
-  const hours = parseHoursFromDuration(workDuration)
+  // 2. 다일(multi-day) 여부 판단
+  const days = extractDaysFromWorkDuration(workDuration)
+  const isMultiDay = days >= 2
   
   // 3. 기본 가격 계산
-  const basePrice = calculateSkyPrice(ton, length, hours)
-  if (basePrice === null) return null
+  let basePrice: number
+  let dailyRate: number = 0
+  
+  if (isMultiDay) {
+    // 다일: fullDay(하루단가) * 일수
+    const row = skyPriceTable.find(r => r.ton === ton && r.lengths.includes(length))
+    if (!row) return null
+    dailyRate = row.fullDay
+    basePrice = dailyRate * days
+  } else {
+    // 단일: 기존 시간 기반 계산
+    const hours = parseHoursFromDuration(workDuration)
+    const calculated = calculateSkyPrice(ton, length, hours)
+    if (calculated === null) return null
+    basePrice = calculated
+  }
   
   // 4. 야간/심야 할증 계산 (도착시간이 있는 경우)
   if (arrivalTime) {
-    const result = calculateSkyPriceWithNightSurcharge(ton, length, arrivalTime, hours)
-    if (result) {
-      return {
-        basePrice,
-        totalPrice: result.totalPrice,
-        nightInfo: {
-          dayHours: result.breakdown.dayHours,
-          nightHours: result.breakdown.nightHours,
-          lateNightHours: result.breakdown.lateNightHours,
-          surchargeMultiplier: result.totalPrice / basePrice
+    if (isMultiDay) {
+      // 다일: 하루 8시간 기준 시간대별 할증을 계산 후 일수 곱
+      const oneDayResult = calculateSkyPriceWithNightSurcharge(ton, length, arrivalTime, 8)
+      if (oneDayResult) {
+        const oneDaySurcharge = oneDayResult.totalSurcharge
+        const totalSurcharge = oneDaySurcharge * days
+        return {
+          basePrice,
+          totalPrice: basePrice + totalSurcharge,
+          days,
+          dailyRate,
+          nightInfo: {
+            dayHours: oneDayResult.breakdown.dayHours * days,
+            nightHours: oneDayResult.breakdown.nightHours * days,
+            lateNightHours: oneDayResult.breakdown.lateNightHours * days,
+            surchargeMultiplier: (basePrice + totalSurcharge) / basePrice
+          }
+        }
+      }
+    } else {
+      const hours = parseHoursFromDuration(workDuration)
+      const result = calculateSkyPriceWithNightSurcharge(ton, length, arrivalTime, hours)
+      if (result) {
+        return {
+          basePrice,
+          totalPrice: result.totalPrice,
+          nightInfo: {
+            dayHours: result.breakdown.dayHours,
+            nightHours: result.breakdown.nightHours,
+            lateNightHours: result.breakdown.lateNightHours,
+            surchargeMultiplier: result.totalPrice / basePrice
+          }
         }
       }
     }
@@ -523,7 +575,8 @@ export function calculateSkyPriceForOrder(
   
   return {
     basePrice,
-    totalPrice: basePrice
+    totalPrice: basePrice,
+    ...(isMultiDay ? { days, dailyRate } : {})
   }
 }
 
