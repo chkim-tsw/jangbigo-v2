@@ -9,6 +9,7 @@ interface BottomNavigationProps {
   activeTab: TabType
   onTabChange: (tab: TabType) => void
   onResetTab?: (tab: TabType) => void
+  disabledTabs?: TabType[]
 }
 
 const tabs = [
@@ -19,7 +20,7 @@ const tabs = [
   { id: "profile" as const, label: "더보기", icon: Menu },
 ]
 
-export function BottomNavigation({ activeTab, onTabChange, onResetTab }: BottomNavigationProps) {
+export function BottomNavigation({ activeTab, onTabChange, onResetTab, disabledTabs = [] }: BottomNavigationProps) {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 safe-area-bottom">
       <div className="absolute inset-0 bg-card border-t border-border/30 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]" />
@@ -28,17 +29,20 @@ export function BottomNavigation({ activeTab, onTabChange, onResetTab }: BottomN
         {tabs.map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.id
+          const isDisabled = disabledTabs.includes(tab.id)
 
           return (
             <button
               key={tab.id}
+              disabled={isDisabled}
               onClick={() => {
+                if (isDisabled) return
                 onTabChange(tab.id)
                 onResetTab?.(tab.id)
               }}
               className={cn(
                 "flex flex-col items-center justify-center gap-0.5 flex-1 py-2 transition-all",
-                "active:scale-95",
+                isDisabled ? "opacity-40 cursor-not-allowed" : "active:scale-95",
               )}
             >
               <div

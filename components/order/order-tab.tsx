@@ -668,6 +668,7 @@ orderType: formData.designatedUser ? "designated" : (selectedOrderTarget === "�
   
   // 발주 완료 후 진행중 상태 플래그 제거
   sessionStorage.removeItem("orderInProgress")
+  window.dispatchEvent(new CustomEvent("orderProgressChanged"))
   localStorage.removeItem("orderDraft")
   
   setShowSuccessModal(true)
@@ -745,6 +746,7 @@ const orderData = {
     }
     
     sessionStorage.removeItem("orderInProgress")
+    window.dispatchEvent(new CustomEvent("orderProgressChanged"))
     localStorage.removeItem("orderDraft")
     
     setShowSuccessModal(true)
@@ -776,6 +778,7 @@ const orderData = {
     // 임시저장 및 진행중 상태 정리
     localStorage.removeItem("orderDraft")
     sessionStorage.removeItem("orderInProgress")
+    window.dispatchEvent(new CustomEvent("orderProgressChanged"))
     // Navigate to home
     if (onNavigate) {
       onNavigate("home")
@@ -1248,7 +1251,7 @@ if (isSequentialFlow) {
   setTimeout(() => setShowLadderPaymentModal(true), 300)
   }
   
-  // 사다리 결제방식 확인 핸들러
+  // 사다리 ���제방식 확인 핸들러
   const handleLadderPaymentConfirm = () => {
     // 결제방식 필수 (결제일자는 선택사항)
     if (!ladderPaymentMethod) return
@@ -1641,6 +1644,7 @@ setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone
   React.useEffect(() => {
   if (selectedEquipmentType || selectedOrderTarget) {
   sessionStorage.setItem("orderInProgress", "true")
+  window.dispatchEvent(new CustomEvent("orderProgressChanged"))
   }
   }, [selectedEquipmentType, selectedOrderTarget])
   
