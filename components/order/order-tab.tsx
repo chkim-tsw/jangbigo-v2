@@ -25,26 +25,13 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn, formatWonToMan } from "@/lib/utils"
 import { EquipmentSelector } from "./equipment-selector"
 import { LadderSelector } from "./ladder-selector"
-import { useOrderStore } from "@/lib/order-store"
 import { useAuthStore } from "@/lib/auth-store"
-import { usePriceStore } from "@/lib/price-store"
 import { LoginScreen } from "@/components/auth/login-screen"
-  import { FeePolicy, calculateGroupFee, calculatePublicFee, priceTierToFeeTableKey, priceTierToPublicTier, workDurationToFeeTableKey } from "@/lib/policies/matching-policy"
-  import { useGroupStore } from "@/lib/group-store"
-import { type PriceTier as PriceTierType } from "@/lib/price-tables"
-  import {
-  calculateLadderOnsitePrice,
-  calculateLadderMovingPrice,
-  parseHoursFromDuration,
-  extractDaysFromWorkDuration,
-  calculateSkyPriceForOrder,
-  calculateLadderOnsitePriceForOrder,
-  getLadderPriceRow,
-  } from "@/lib/price-calculator"
-import { PriceService } from "@/lib/services/price-service"
-import { feePolicyData } from "@/app/api/price-tables/route"
+import { useOrderActions } from "@/hooks/use-orders"
+import { useSkyPrices, useLadderPrices, calculatePrice, calculateFee, determineGrade } from "@/hooks/use-prices"
 
 type PriceTier = "premium" | "standard" | "economy"
+type PriceTierType = "old" | "mid" | "new"
 
 interface OrderFormData {
   group: string
@@ -300,6 +287,11 @@ export function OrderTab({ onNavigate }: OrderTabProps) {
   const { isLoggedIn, user } = useAuthStore()
   const isAdmin = user?.role === "admin" || user?.role === "subadmin"
   const [showLoginScreen, setShowLoginScreen] = useState(false)
+
+  // API hooks (replacing store-based state)
+  const { skyPrices } = useSkyPrices()
+  const { ladderPrices } = useLadderPrices()
+  const { registerOrder, updateOrder } = useOrderActions()
   
   // Modal states
   const [showTimeModal, setShowTimeModal] = useState(false)
@@ -491,19 +483,36 @@ export function OrderTab({ onNavigate }: OrderTabProps) {
   return match ? parseInt(match[1], 10) : 5
   }
   
-  // 사다리 이삿짐 가격 계산 (층수 & 톤수)
-  const calculateLadderMovingPriceLocal = (floor: string, tonnage: string, isLoadAndUnload: boolean = false): number => {
+  // 사다리 이삿짐 가격 계산 (층수 & 톤수) - async API call
+  const calculateLadderMovingPriceLocal = async (floor: string, tonnage: string, isLoadAndUnload: boolean = false): Promise<number> => {
   const floorNum = extractFloorNumber(floor)
-  const price = calculateLadderMovingPrice(floorNum, tonnage, isLoadAndUnload)
-  return price ?? 15 // 기본값
+  try {
+    const result = await calculatePrice({
+      equipmentType: "ladder",
+      subType: "moving",
+      floor: floorNum,
+      tonnage: isLoadAndUnload ? tonnage + ":double" : tonnage,
+    })
+    return result.price.totalPrice || 15
+  } catch {
+    return 15 // 기본값
   }
-  
-  // 사다리 현장 가격 계산 (층수 & 시간)
-  const calculateLadderOnsitePriceLocal = (floor: string, duration: string): number => {
+  }
+
+  // 사다리 현장 가격 계산 (층수 & 시간) - async API call
+  const calculateLadderOnsitePriceLocal = async (floor: string, duration: string): Promise<number> => {
   const floorNum = extractFloorNumber(floor)
-  const hours = parseHoursFromDuration(duration)
-  const price = calculateLadderOnsitePrice(floorNum, hours)
-  return price ?? 12 // 기본값
+  try {
+    const result = await calculatePrice({
+      equipmentType: "ladder",
+      subType: "onSite",
+      floor: floorNum,
+      duration,
+    })
+    return result.price.totalPrice || 12
+  } catch {
+    return 12 // 기본값
+  }
   }
   
   // 스카이 기본 가격 계산 (톤수, 길이, 작업소요)
@@ -601,8 +610,7 @@ const handleSubmit = () => {
       return
     }
     
-    // 발주 등록
-    const { registerOrder } = useOrderStore.getState()
+    // 발주 등록 (using hook-based registerOrder)
     
 // 수수료 계산 - 모임방 발주 시 모임방 feeTable 기반, 전체발주 시 기존 방식
   let feeAmount: number
@@ -686,14 +694,13 @@ orderType: formData.designatedUser ? "designated" : (selectedOrderTarget === "�
     }
   
   if (editingOrderId) {
-  // 기존 발주 수정
-  const { updateOrder } = useOrderStore.getState()
+  // 기존 발주 수정 (using hook-based updateOrder)
   updateOrder(editingOrderId, orderData as any)
   sessionStorage.removeItem("editingOrderId")
   setEditingOrderId(null)
   setIsEditMode(true) // 수정 모드 표시
   } else {
-  // 새 발주 등록
+  // 새 발주 등록 (using hook-based registerOrder)
   registerOrder(orderData as any)
   setIsEditMode(false)
   }
@@ -708,7 +715,6 @@ orderType: formData.designatedUser ? "designated" : (selectedOrderTarget === "�
   
   // 지정발주용 제출 함수 - 지정된 사용자 이름을 직접 전달받음
   const handleSubmitWithDesignated = (designatedUserName: string) => {
-    const { registerOrder, updateOrder } = useOrderStore.getState()
     
     const feeAmount = selectedEquipmentType === "스카이"
       ? (skyFeeEnabled ? skyCalculatedFee : 0)
@@ -848,7 +854,7 @@ const orderData = {
     // 모든 상태 초기화
     setSelectedOrderTarget("")
     setSelectedMoim("")
-    setSelectedDesignatedUser("")
+    setSelectedDesignatedUser(null)
     setSelectedEquipmentType("")
     setSelectedLadderType("")
     setFormData({
@@ -1104,15 +1110,15 @@ if (isSequentialFlow) {
   }
   
   // 사다리 이삿짐 톤수 확인 핸들러 (톤수 + 작업내용 선택 후)
-  const handleLadderTonnageConfirm = () => {
+  const handleLadderTonnageConfirm = async () => {
     if (!ladderMovingTonnage) return
-    
+
     setShowLadderTonnageModal(false)
-    
-  // 선택한 층수와 톤수로 가격 계산 - price-calculator 함수 사용
+
+  // 선택한 층수와 톤수로 가격 계산 - async API call
   if (ladderFloorInfo) {
   const isLoadAndUnload = ladderMovingWorkType === "상·하차"
-  const price = calculateLadderMovingPriceLocal(ladderFloorInfo.floor, ladderMovingTonnage, isLoadAndUnload)
+  const price = await calculateLadderMovingPriceLocal(ladderFloorInfo.floor, ladderMovingTonnage, isLoadAndUnload)
   setLadderAmount(String(price))
   setLadderPriceBreakdown({
     type: "moving",
@@ -1123,7 +1129,7 @@ if (isSequentialFlow) {
     durationLabel: isLoadAndUnload ? "상·하차" : "편도",
   })
   }
-  
+
   setTimeout(() => setShowLadderAmountModal(true), 300)
   }
   
@@ -1135,132 +1141,126 @@ if (isSequentialFlow) {
   }
   
 // 사다리 현장 작업소요 확인 핸들러 (완료 버튼)
-  const handleLadderWorkDurationConfirm = () => {
+  const handleLadderWorkDurationConfirm = async () => {
   if (!ladderWorkDuration) return
-  
+
   setShowLadderWorkDurationModal(false)
-  
-  // 선택한 층수와 작업소요로 가격 계산 - 통합 함수 사용
+
+  // 선택한 층수와 작업소요로 가격 계산 - async API call
   if (ladderFloorInfo) {
-  const price = calculateLadderOnsitePriceForOrder(ladderFloorInfo.floor, ladderWorkDuration)
+  const price = await calculateLadderOnsitePriceLocal(ladderFloorInfo.floor, ladderWorkDuration)
   if (price !== null) {
   setLadderAmount(String(price))
-  // 사다리 현장 breakdown 저장
+
+  // 사다리 현장 breakdown - ladderPrices 테이블에서 조회
   const floorNum = extractFloorNumber(ladderFloorInfo.floor)
-  const row = getLadderPriceRow(floorNum)
+  const row = ladderPrices.find((r) => floorNum >= r.floorMin && floorNum <= r.floorMax)
   if (row) {
     const dayMatch = ladderWorkDuration.match(/^(\d+)일$/)
     const hourMatch = ladderWorkDuration.match(/^(\d+)시간$/)
     const isHalfDay = ladderWorkDuration.includes("반나절") || ladderWorkDuration === "오전" || ladderWorkDuration === "오후"
-    
+
     if (dayMatch) {
-      // 일 단위: 하루 가격 x 일수
       const days = parseInt(dayMatch[1], 10)
       setLadderPriceBreakdown({
         type: "onSite",
         floor: ladderFloorInfo.floor,
-        basePrice: row.onsite.hour8,
+        basePrice: row.onsiteHour8,
         totalPrice: price,
-        hour1Price: row.onsite.hour8,
-        extraHourPrice: row.onsite.extraHour,
+        hour1Price: row.onsiteHour8,
+        extraHourPrice: row.onsiteExtraHour,
         extraHours: 0,
         durationLabel: ladderWorkDuration,
         days: days,
-        hour4Price: row.onsite.hour4,
-        hour8Price: row.onsite.hour8,
+        hour4Price: row.onsiteHour4,
+        hour8Price: row.onsiteHour8,
       })
     } else if (isHalfDay) {
-      // 반나절: 4시간 패키지
       setLadderPriceBreakdown({
         type: "onSite",
         floor: ladderFloorInfo.floor,
-        basePrice: row.onsite.hour4,
+        basePrice: row.onsiteHour4,
         totalPrice: price,
-        hour1Price: row.onsite.hour1,
-        extraHourPrice: row.onsite.extraHour,
+        hour1Price: row.onsiteHour1,
+        extraHourPrice: row.onsiteExtraHour,
         extraHours: 0,
         durationLabel: ladderWorkDuration,
-        hour4Price: row.onsite.hour4,
-        hour8Price: row.onsite.hour8,
+        hour4Price: row.onsiteHour4,
+        hour8Price: row.onsiteHour8,
       })
     } else if (hourMatch) {
       const hours = parseInt(hourMatch[1], 10)
       if (hours <= 3) {
-        // 1~3시간: 기본 + 추가
         setLadderPriceBreakdown({
           type: "onSite",
           floor: ladderFloorInfo.floor,
-          basePrice: row.onsite.hour1,
+          basePrice: row.onsiteHour1,
           totalPrice: price,
-          hour1Price: row.onsite.hour1,
-          extraHourPrice: row.onsite.extraHour,
+          hour1Price: row.onsiteHour1,
+          extraHourPrice: row.onsiteExtraHour,
           extraHours: hours > 1 ? hours - 1 : 0,
           durationLabel: ladderWorkDuration,
-          hour4Price: row.onsite.hour4,
-          hour8Price: row.onsite.hour8,
+          hour4Price: row.onsiteHour4,
+          hour8Price: row.onsiteHour8,
         })
       } else if (hours === 4) {
-        // 4시간: 반나절 패키지
         setLadderPriceBreakdown({
           type: "onSite",
           floor: ladderFloorInfo.floor,
-          basePrice: row.onsite.hour4,
+          basePrice: row.onsiteHour4,
           totalPrice: price,
-          hour1Price: row.onsite.hour1,
-          extraHourPrice: row.onsite.extraHour,
+          hour1Price: row.onsiteHour1,
+          extraHourPrice: row.onsiteExtraHour,
           extraHours: 0,
           durationLabel: ladderWorkDuration,
-          hour4Price: row.onsite.hour4,
-          hour8Price: row.onsite.hour8,
+          hour4Price: row.onsiteHour4,
+          hour8Price: row.onsiteHour8,
         })
       } else if (hours <= 7) {
-        // 5~7시간: 반나절 + 추가
         setLadderPriceBreakdown({
           type: "onSite",
           floor: ladderFloorInfo.floor,
-          basePrice: row.onsite.hour4,
+          basePrice: row.onsiteHour4,
           totalPrice: price,
-          hour1Price: row.onsite.hour1,
-          extraHourPrice: row.onsite.extraHour,
+          hour1Price: row.onsiteHour1,
+          extraHourPrice: row.onsiteExtraHour,
           extraHours: hours - 4,
           durationLabel: ladderWorkDuration,
-          hour4Price: row.onsite.hour4,
-          hour8Price: row.onsite.hour8,
+          hour4Price: row.onsiteHour4,
+          hour8Price: row.onsiteHour8,
         })
       } else {
-        // 8시간 이상: 하루 + 추가
         setLadderPriceBreakdown({
           type: "onSite",
           floor: ladderFloorInfo.floor,
-          basePrice: row.onsite.hour8,
+          basePrice: row.onsiteHour8,
           totalPrice: price,
-          hour1Price: row.onsite.hour1,
-          extraHourPrice: row.onsite.extraHour,
+          hour1Price: row.onsiteHour1,
+          extraHourPrice: row.onsiteExtraHour,
           extraHours: hours > 8 ? hours - 8 : 0,
           durationLabel: ladderWorkDuration,
-          hour4Price: row.onsite.hour4,
-          hour8Price: row.onsite.hour8,
+          hour4Price: row.onsiteHour4,
+          hour8Price: row.onsiteHour8,
         })
       }
     } else {
-      // 기본
       setLadderPriceBreakdown({
         type: "onSite",
         floor: ladderFloorInfo.floor,
-        basePrice: row.onsite.hour1,
+        basePrice: row.onsiteHour1,
         totalPrice: price,
-        hour1Price: row.onsite.hour1,
-        extraHourPrice: row.onsite.extraHour,
+        hour1Price: row.onsiteHour1,
+        extraHourPrice: row.onsiteExtraHour,
         extraHours: 0,
         durationLabel: ladderWorkDuration,
-        hour4Price: row.onsite.hour4,
-        hour8Price: row.onsite.hour8,
+        hour4Price: row.onsiteHour4,
+        hour8Price: row.onsiteHour8,
       })
     }
   }
   }
   }
-  
+
   setTimeout(() => setShowLadderAmountModal(true), 300)
   }
   
@@ -1271,47 +1271,23 @@ if (isSequentialFlow) {
   }
   
 // 사다리 금액 확인 핸들러
-  const handleLadderAmountConfirm = () => {
-// 수수료 계산 - PriceService 통합 함수 사용
+  const handleLadderAmountConfirm = async () => {
+// 수수료 계산 - async API call
   const price = parseFloat(ladderAmount) || 0
   const priceInWon = price * 10000 // 만원 -> 원 변환
   const workType = selectedLadderType === "이삿짐" ? "moving" : "onSite"
-  const feeResult = PriceService.calculateLadderFee(priceInWon, workType as "moving" | "onSite")
-  setLadderCalculatedFee(feeResult.totalFee)
-  
-  // 모임방 발주 시 모임방 수수료 계산
-  if (selectedOrderTarget === "모임방" && selectedMoim) {
-    const gs = useGroupStore.getState()
-    const group = gs.myGroups.find(g => g.name === selectedMoim)
-    if (group) {
-      const rule = gs.getMatchingRule(group.id)
-      if (rule?.feeTable) {
-        const workTimeKey = workDurationToFeeTableKey(ladderWorkDuration || "하루", "사다리")
-        const priceTierKey = selectedLadderType === "이삿짐" ? "이삿짐" : "현장"
-        const groupFeeResult = calculateGroupFee({
-          equipmentType: "사다리",
-          workTime: workTimeKey,
-          priceTier: priceTierKey as any,
-          amount: price,
-          feeTable: rule.feeTable,
-        })
-        setGroupFeeAmount(groupFeeResult.feeAmount)
-        setGroupFeeIsZero(groupFeeResult.isZeroFee)
-      } else {
-        setGroupFeeAmount(0)
-        setGroupFeeIsZero(true)
-      }
-      // 전체발주 전환 시 예상 수수료
-      const publicResult = calculatePublicFee({
-        equipmentType: "사다리",
-        tier: "mid",
-        amount: price,
-        workType: selectedLadderType === "이삿짐" ? "moving" : "onsite",
-      })
-      setPublicFallbackFee(publicResult.feeAmount)
-    }
+  try {
+    const feeResult = await calculateFee({
+      type: "public",
+      totalPrice: priceInWon,
+      equipmentType: "ladder",
+      ladderSubType: workType,
+    })
+    setLadderCalculatedFee(feeResult.fee.totalFee)
+  } catch {
+    setLadderCalculatedFee(0)
   }
-  
+
   setShowLadderAmountModal(false)
   setTimeout(() => setShowLadderPaymentModal(true), 300)
   }
@@ -1385,51 +1361,55 @@ if (isSequentialFlow) {
   }
   
 // 스카이 작업소요 확인 핸들러 (완료 버튼)
-  const handleSkyWorkDurationConfirm = () => {
+  const handleSkyWorkDurationConfirm = async () => {
   if (!skyWorkDuration) return
-  
+
   setFormData((prev) => ({ ...prev, workSchedule: skyWorkDuration }))
   setShowWorkScheduleModal(false)
-  
+
   if (isSequentialFlow) {
-  // 금액 팝업이 열리기 전에 기본 가격 자동 계산
-  // 통합 함수 사용: calculateSkyPriceForOrder(vehicleType, workDuration, arrivalTime)
+  // 금액 팝업이 열리기 전에 기본 가격 자동 계산 - async API call
   const vehicleType = formData.vehicleType || ""
-  const arrivalTime = formData.arrivalTime || ""
-  
-  // 통합 함수로 가격 계산 (야간/심야 할증 포함)
-  const priceResult = calculateSkyPriceForOrder(vehicleType, skyWorkDuration, arrivalTime)
-  
-  if (priceResult && priceResult.totalPrice > 0) {
-  setSkyAmountInput(priceResult.totalPrice.toString())
-  
-  // 가격 산출 내역 저장
-  const days = extractDaysFromWorkDuration(skyWorkDuration)
-  const isMultiDay = days >= 2
-  const hours = parseHoursFromDuration(skyWorkDuration)
-  const hourlyRate = isMultiDay 
-    ? (priceResult.dailyRate ?? priceResult.basePrice / days) / 8
-    : (hours > 0 ? priceResult.basePrice / hours : 0)
-  setSkyPriceBreakdown({
-    basePrice: priceResult.basePrice,
-    totalPrice: priceResult.totalPrice,
-    hourlyRate,
-    workHours: hours,
-    dayHours: priceResult.nightInfo?.dayHours ?? hours,
-    nightHours: priceResult.nightInfo?.nightHours ?? 0,
-    lateNightHours: priceResult.nightInfo?.lateNightHours ?? 0,
-    nightSurcharge: priceResult.totalPrice - priceResult.basePrice > 0 
-      ? Math.round(hourlyRate * (priceResult.nightInfo?.nightHours ?? 0) * 0.5) : 0,
-    lateNightSurcharge: priceResult.totalPrice - priceResult.basePrice > 0 
-      ? Math.round(hourlyRate * (priceResult.nightInfo?.lateNightHours ?? 0) * 1.0) : 0,
-    arrivalTime: arrivalTime,
-    durationLabel: skyWorkDuration,
-    tonnageLabel: vehicleType,
-    days: isMultiDay ? days : undefined,
-    dailyRate: isMultiDay ? (priceResult.dailyRate ?? priceResult.basePrice / days) : undefined,
-  })
-  } else {
-  setSkyPriceBreakdown(null)
+
+  // 장비명과 길이 추출
+  const equipParts = vehicleType.split(" ")
+  const equipment = equipParts[0] || ""
+  const lengthMatch = vehicleType.match(/(\d+)M/i)
+  const parsedLength = lengthMatch ? parseInt(lengthMatch[1], 10) : 0
+
+  try {
+    const result = await calculatePrice({
+      equipmentType: "sky",
+      equipment,
+      length: parsedLength,
+      duration: skyWorkDuration,
+    })
+
+    if (result.price && result.price.totalPrice > 0) {
+      const totalPrice = result.price.totalPrice
+      const basePrice = result.price.basePrice
+      setSkyAmountInput(totalPrice.toString())
+
+      // 가격 산출 내역 저장 (간소화)
+      setSkyPriceBreakdown({
+        basePrice,
+        totalPrice,
+        hourlyRate: 0,
+        workHours: 0,
+        dayHours: 0,
+        nightHours: 0,
+        lateNightHours: 0,
+        nightSurcharge: 0,
+        lateNightSurcharge: 0,
+        arrivalTime: formData.arrivalTime || "",
+        durationLabel: skyWorkDuration,
+        tonnageLabel: vehicleType,
+      })
+    } else {
+      setSkyPriceBreakdown(null)
+    }
+  } catch {
+    setSkyPriceBreakdown(null)
   }
   setTimeout(() => setShowTotalAmountModal(true), 300)
   }
@@ -1525,7 +1505,7 @@ if (isSequentialFlow) {
     // 모든 상태 초기화
     setSelectedOrderTarget("")
     setSelectedMoim("")
-    setSelectedDesignatedUser("")
+    setSelectedDesignatedUser(null)
     setSelectedEquipmentType("")
     setSelectedLadderType("")
     setFormData({
@@ -1583,7 +1563,7 @@ if (isSequentialFlow) {
         setSelectedLadderType(ladderTypeKo)
         setSelectedOrderTarget(order.orderType === "normal" ? "전체" : order.orderType === "group" ? "모임방" : "지정")
         setSelectedMoim(order.groupName || "")
-setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone: "" } : null)
+setSelectedDesignatedUser(order.designatedTo ? { id: "", name: order.designatedTo, phone: "", lastDate: "", workInfo: "" } : null)
         
         // 장비기종 표시값 설정 (스카이: "톤수 길이", 사다리: "사다리/서브타입")
         let vehicleTypeDisplay = order.tonnage || ""
@@ -1614,15 +1594,12 @@ setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone
           setSkyPaymentDate(order.paymentDate || "")
           setFormData(prev => ({ ...prev, payment: order.paymentType || "" }))
           
-          // 스카이 수수료 재계산 (order.price는 만원 단위)
+          // 스카이 수수료 재계산 (order.price는 만원 단위) - async API call
           const priceVal = order.price || 0
           if (priceVal > 0) {
             const priceInWon = priceVal * 10000
             const tonnage = order.tonnage || ""
             const lengthStr = order.length || ""
-            const parsedLength = parseInt(lengthStr.replace(/[^0-9]/g, ""), 10) || 0
-            const parsedHours = parseHoursFromDuration(order.workDuration || "")
-            const basePrice = calculateSkyPriceForOrder(tonnage + " " + lengthStr, order.workDuration || "", "12:00")?.totalPrice || priceVal
             let equipment = tonnage.split(" ")[0] || tonnage.split("(")[0].trim()
             if (tonnage.includes("굴절")) {
               const subTypeMatch = tonnage.match(/\(([^)]+)\)/)
@@ -1634,11 +1611,27 @@ setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone
                 else if (subType.includes("70M")) { equipment = "굴절70M" }
               }
             }
-            const gradeResult = usePriceStore.getState().determineSkyGrade(equipment, parsedLength, parsedHours, basePrice)
-            const tier: "old" | "mid" | "new" = gradeResult?.grade || "mid"
-            const feeResult = PriceService.calculateSkyFee(priceInWon, tonnage, parsedLength, parsedHours, tier)
-            setSkyPriceTier(tier)
-            setSkyCalculatedFee(feeResult.totalFee)
+            ;(async () => {
+              try {
+                const gradeResult = await determineGrade({
+                  equipment,
+                  duration: order.workDuration || "",
+                  price: priceVal,
+                })
+                const tier: "old" | "mid" | "new" = (gradeResult?.grade as "old" | "mid" | "new") || "mid"
+                const feeResult = await calculateFee({
+                  type: "public",
+                  totalPrice: priceInWon,
+                  equipmentType: "sky",
+                  priceTier: tier,
+                })
+                setSkyPriceTier(tier)
+                setSkyCalculatedFee(feeResult.fee.totalFee)
+              } catch {
+                setSkyPriceTier("mid")
+                setSkyCalculatedFee(0)
+              }
+            })()
           }
         } else {
           // ladderFloorInfo 복원 (톤수 변경 시 가격 재계산에 필수)
@@ -1679,13 +1672,24 @@ setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone
             }
           }
           
-          // 사다리 수수료 재계산 (order.price는 만원 단위, PriceService는 원 단위)
+          // 사다리 수수료 재계산 (order.price는 만원 단위) - async API call
           const ladderPrice = order.price || 0
           if (ladderPrice > 0) {
             const ladderPriceInWon = ladderPrice * 10000
             const workType = order.equipmentSubType === "moving" ? "moving" : "onSite"
-            const feeResult = PriceService.calculateLadderFee(ladderPriceInWon, workType as "moving" | "onSite")
-            setLadderCalculatedFee(feeResult.totalFee)
+            ;(async () => {
+              try {
+                const feeResult = await calculateFee({
+                  type: "public",
+                  totalPrice: ladderPriceInWon,
+                  equipmentType: "ladder",
+                  ladderSubType: workType,
+                })
+                setLadderCalculatedFee(feeResult.fee.totalFee)
+              } catch {
+                setLadderCalculatedFee(0)
+              }
+            })()
           }
         }
         
@@ -2089,7 +2093,7 @@ value={
               const currentHour = today.getHours()
               const currentMinute = today.getMinutes()
               const isPastMinute = isToday && selectedHour && parseInt(selectedHour) === currentHour && parseInt(minute) < currentMinute
-              const isDisabled = !selectedHour || isPastMinute
+              const isDisabled = !selectedHour || !!isPastMinute
               return (
                 <button
                   key={minute}
@@ -2427,7 +2431,7 @@ value={
                 <button
                   key={contractor.id}
                   onClick={() => {
-                    setSelectedDesignatedUser(contractor.name)
+                    setSelectedDesignatedUser({ id: contractor.id, name: contractor.name, phone: contractor.phone, lastDate: contractor.lastOrderDate, workInfo: "" })
                     setShowDesignatedUserModal(false)
                     setShowEquipmentTypeModal(true)
                   }}
@@ -2883,33 +2887,19 @@ value={
 
 <Button
   className="w-full h-12 mt-6 rounded-xl text-base font-semibold"
-  onClick={() => {
+  onClick={async () => {
   if (skyAmountInput) {
   setFormData((prev) => ({ ...prev, totalAmount: `${skyAmountInput}만원` }))
-  
-// 단가 등급 결정 및 수수료 계산 (총작업금액 10% + 단가별수수료)
+
+// 단가 등급 결정 및 수수료 계산 - async API call
   const price = parseFloat(skyAmountInput)
   const priceInWon = price * 10000 // 만원 -> 원 변환
   const tonnage = formData.vehicleType || ""
-  let length = formData.vehicleSize || ""
   const duration = skyWorkDuration || formData.workSchedule || ""
-  
-  // length가 비어있으면 tonnage에서 길이 추출 (예: "3.5톤 (30M~34M)" -> "30M")
-  if (!length && tonnage) {
-    const lengthMatch = tonnage.match(/(\d+)M/i)
-    if (lengthMatch) {
-      length = lengthMatch[1] + "M"
-    }
-  }
-  
-  // 야간 할증 전 기본가로 단가 등급 판정
-  const parsedHours = parseHoursFromDuration(duration)
-  const basePrice = calculateSkyPriceForOrder(tonnage + " " + length, duration, "12:00")?.totalPrice || price
-  
-  // equipment와 length 추출 (price-store.ts의 determineSkyGrade 호출용)
+
+  // equipment 추출
   let equipment = tonnage.split(" ")[0] || tonnage.split("(")[0].trim()
-  let parsedLength = parseInt(length.replace(/[^0-9]/g, ""), 10) || 0
-  
+
   // 굴절 장비 특별 처리
   if (tonnage.includes("굴절")) {
     const subTypeMatch = tonnage.match(/\(([^)]+)\)/)
@@ -2917,63 +2907,40 @@ value={
       const subType = subTypeMatch[1].split("~")[0].trim()
       if (subType.includes("3.5톤") || subType === "3.5톤") {
         equipment = "굴절3.5톤"
-        parsedLength = 28
       } else if (subType.includes("5톤") || subType === "5톤") {
         equipment = "굴절5톤"
-        parsedLength = 40
       } else if (subType.includes("60M") || subType === "60M") {
         equipment = "굴절60M"
-        parsedLength = 60
       } else if (subType.includes("70M") || subType === "70M") {
         equipment = "굴절70M"
-        parsedLength = 70
       }
     }
   }
-  
-  // price-store의 determineSkyGrade 사용 (단일 데이터 소스)
-  const gradeResult = usePriceStore.getState().determineSkyGrade(equipment, parsedLength, parsedHours, basePrice)
-  const tier: "old" | "mid" | "new" = gradeResult?.grade || "mid"
-  
-// 수수료 계산 - PriceService 통합 함수 사용 (최종 금액 기준, 단가 등급은 기본가 기준)
-  const feeResult = PriceService.calculateSkyFee(priceInWon, tonnage, parsedLength, parsedHours, tier)
-  
-  setSkyPriceTier(tier)
-  setSkyCalculatedFee(feeResult.totalFee)
-  
-  // 모임방 발주 시 모임방 수수료 계산
-  if (selectedOrderTarget === "모임방" && selectedMoim) {
-    const gs = useGroupStore.getState()
-    const group = gs.myGroups.find(g => g.name === selectedMoim)
-    if (group) {
-      const rule = gs.getMatchingRule(group.id)
-      if (rule?.feeTable) {
-        const workTimeKey = workDurationToFeeTableKey(skyWorkDuration || "하루", "스카이")
-        const tierKey = priceTierToFeeTableKey(tier === "new" ? "premium" : tier === "old" ? "economy" : "standard")
-        const groupFeeResult = calculateGroupFee({
-          equipmentType: "스카이",
-          workTime: workTimeKey,
-          priceTier: tierKey,
-          amount: price,
-          feeTable: rule.feeTable,
-        })
-        setGroupFeeAmount(groupFeeResult.feeAmount)
-        setGroupFeeIsZero(groupFeeResult.isZeroFee)
-      } else {
-        setGroupFeeAmount(0)
-        setGroupFeeIsZero(true)
-      }
-      // 전체발주 전환 시 예상 수수료
-      const publicTier = priceTierToPublicTier(tier === "new" ? "premium" : tier === "old" ? "economy" : "standard")
-      const publicResult = calculatePublicFee({
-        equipmentType: "스카이",
-        tier: publicTier,
-        amount: price,
-      })
-      setPublicFallbackFee(publicResult.feeAmount)
-    }
+
+  try {
+    // 단가 등급 판정 via API
+    const gradeResult = await determineGrade({
+      equipment,
+      duration,
+      price,
+    })
+    const tier: "old" | "mid" | "new" = (gradeResult?.grade as "old" | "mid" | "new") || "mid"
+
+    // 수수료 계산 via API
+    const feeResult = await calculateFee({
+      type: "public",
+      totalPrice: priceInWon,
+      equipmentType: "sky",
+      priceTier: tier,
+    })
+
+    setSkyPriceTier(tier)
+    setSkyCalculatedFee(feeResult.fee.totalFee)
+  } catch {
+    setSkyPriceTier("mid")
+    setSkyCalculatedFee(0)
   }
-  
+
   setShowTotalAmountModal(false)
   if (isSequentialFlow) {
   setTimeout(() => setShowPaymentModal(true), 300)
@@ -3022,25 +2989,26 @@ value={
           {isAdmin && skyFeeEnabled && skyAmountInput && (() => {
             const priceVal = Number(skyAmountInput)
             const priceInWon = priceVal * 10000
-            const feeResult = PriceService.calculateSkyFee(priceInWon, "", 0, 0, skyPriceTier)
+            const baseFee = Math.round(priceInWon * 0.1)
+            const tierFee = skyCalculatedFee - baseFee
             const tierLabel = skyPriceTier === "new" ? "신단가(1-2등급)" : skyPriceTier === "old" ? "구단가(4-5등급)" : "중단가(3등급)"
             return (
               <div className="bg-muted/50 rounded-xl p-3 mb-6 text-xs space-y-1.5">
                 <p className="font-semibold text-sm text-foreground mb-2">수수료 산출 내역</p>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">기본 수수료 (금액의 10%)</span>
-                  <span className="font-medium">{feeResult.baseFee.toLocaleString()}원</span>
+                  <span className="font-medium">{baseFee.toLocaleString()}원</span>
                 </div>
-                {feeResult.tierFee > 0 && (
+                {tierFee > 0 && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{tierLabel} 추가</span>
-                  <span className="font-medium">+{feeResult.tierFee.toLocaleString()}원</span>
+                  <span className="font-medium">+{tierFee.toLocaleString()}원</span>
                 </div>
                 )}
                 <div className="border-t border-border my-1.5" />
                 <div className="flex justify-between font-semibold text-sm">
                   <span>합계</span>
-                  <span>{feeResult.totalFee.toLocaleString()}원</span>
+                  <span>{skyCalculatedFee.toLocaleString()}원</span>
                 </div>
               </div>
             )
@@ -3848,25 +3816,26 @@ value={
             const priceVal = Number(ladderAmount)
             const priceInWon = priceVal * 10000
             const workType = selectedLadderType === "이삿짐" ? "moving" : "onSite"
-            const feeResult = PriceService.calculateLadderFee(priceInWon, workType as "moving" | "onSite")
+            const baseFee = Math.round(priceInWon * 0.1)
+            const typeFee = ladderCalculatedFee - baseFee
             const typeLabel = workType === "moving" ? "이삿짐" : "현장"
             return (
               <div className="bg-muted/50 rounded-xl p-3 mb-6 text-xs space-y-1.5">
                 <p className="font-semibold text-sm text-foreground mb-2">수수료 산출 내역</p>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">기본 수수료 (금액의 10%)</span>
-                  <span className="font-medium">{feeResult.baseFee.toLocaleString()}원</span>
+                  <span className="font-medium">{baseFee.toLocaleString()}원</span>
                 </div>
-                {feeResult.typeFee > 0 && (
+                {typeFee > 0 && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{typeLabel} 유형 추가</span>
-                  <span className="font-medium">+{feeResult.typeFee.toLocaleString()}원</span>
+                  <span className="font-medium">+{typeFee.toLocaleString()}원</span>
                 </div>
                 )}
                 <div className="border-t border-border my-1.5" />
                 <div className="flex justify-between font-semibold text-sm">
                   <span>합계</span>
-                  <span>{feeResult.totalFee.toLocaleString()}원</span>
+                  <span>{ladderCalculatedFee.toLocaleString()}원</span>
                 </div>
               </div>
             )

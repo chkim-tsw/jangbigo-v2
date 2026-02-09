@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { ChevronLeft, X, ZoomIn, Upload, Check } from "lucide-react"
-import { useGroupStore } from "@/lib/group-store"
+import { useGroupActions } from "@/hooks/use-groups"
 import { useAuthStore } from "@/lib/auth-store"
 
 // 기본 제공 로고 이미지 (public 폴더)
@@ -78,7 +78,7 @@ function LogoButton({ idx, src, selected, onClick }: { idx: number; src: string;
 }
 
 export function GroupCreate({ onBack, onCreated }: GroupCreateProps) {
-  const createGroup = useGroupStore((s) => s.createGroup)
+  const { createGroup } = useGroupActions()
   const user = useAuthStore((s) => s.user)
 
   const [name, setName] = useState("")
@@ -93,11 +93,11 @@ export function GroupCreate({ onBack, onCreated }: GroupCreateProps) {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!name.trim()) return
     if (!user) return
 
-    const group = createGroup({
+    const group = await createGroup({
       name: name.trim(),
       logoType,
       logoValue: logoType === "upload" && uploadPreview ? uploadPreview : logoValue,

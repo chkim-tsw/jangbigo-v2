@@ -3,7 +3,9 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import { ChevronLeft } from "lucide-react"
-import { useGroupStore, type Group, type GroupMemberLocation } from "@/lib/group-store"
+import { useGroupMembers } from "@/hooks/use-groups"
+interface Group { id: string; name: string }
+interface GroupMemberLocation { memberId: string; memberName: string; latitude: number; longitude: number; updatedAt: string; avatar?: string; nickname?: string; lastUpdatedAt?: string }
 
 interface GroupLocationProps {
   group: Group
@@ -18,8 +20,10 @@ const SEOUL_CENTER: [number, number] = [37.50, 126.98]
 
 function MemberMapView({ members, groupName }: { members: GroupMemberLocation[]; groupName: string }) {
   const mapRef = useRef<HTMLDivElement>(null)
-  const mapInstanceRef = useRef<L.Map | null>(null)
-  const markersRef = useRef<L.Marker[]>([])
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapInstanceRef = useRef<any>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const markersRef = useRef<any[]>([])
   const [leafletReady, setLeafletReady] = useState(false)
 
   // Leaflet 로드
@@ -58,7 +62,8 @@ function MemberMapView({ members, groupName }: { members: GroupMemberLocation[];
   useEffect(() => {
     if (!leafletReady || !mapRef.current || mapInstanceRef.current) return
 
-    const L = (window as unknown as { L: typeof import("leaflet") }).L
+    // @ts-ignore - leaflet loaded via CDN script
+    const L = (window as unknown as Record<string, any>).L
 
     const map = L.map(mapRef.current, {
       center: SEOUL_CENTER,
@@ -92,7 +97,8 @@ function MemberMapView({ members, groupName }: { members: GroupMemberLocation[];
   useEffect(() => {
     if (!leafletReady || !mapInstanceRef.current) return
 
-    const L = (window as unknown as { L: typeof import("leaflet") }).L
+    // @ts-ignore - leaflet loaded via CDN script
+    const L = (window as unknown as Record<string, any>).L
     const map = mapInstanceRef.current
 
     // 기존 마커 제거
@@ -136,7 +142,7 @@ function MemberMapView({ members, groupName }: { members: GroupMemberLocation[];
           <div style="text-align:center; min-width:100px;">
             <strong>${member.nickname}</strong><br/>
             <span style="font-size:11px;color:#666;">
-              ${new Date(member.lastUpdatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 업데이트
+              ${new Date(member.lastUpdatedAt || member.updatedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 업데이트
             </span>
           </div>
         `)
@@ -152,11 +158,11 @@ function MemberMapView({ members, groupName }: { members: GroupMemberLocation[];
 }
 
 export function GroupLocation({ group, onBack, globalLocationEnabled, locationEnabled, setLocationEnabled }: GroupLocationProps) {
-  const { locations } = useGroupStore()
+  const { members } = useGroupMembers(group.id)
   const [locationSharingOn, setLocationSharingOn] = useState(true)
 
-  // 해당 그룹의 위치 데이터만 조회 (해당 group.id에 속한 회원만 표시)
-  const groupLocations = locations.filter((m) => m.groupId === group.id && m.isSharing)
+  // Location data would come from a dedicated API; for now use empty array as placeholder
+  const groupLocations: GroupMemberLocation[] = []
   const allSharingMembers = locationSharingOn ? groupLocations : []
 
 

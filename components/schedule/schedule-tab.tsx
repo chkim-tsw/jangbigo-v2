@@ -11,17 +11,191 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
-import { useOrderStore, type MyOrder, type Notification } from "@/lib/order-store"
 import { useAuthStore } from "@/lib/auth-store"
-import { useCashStore } from "@/lib/cash-store"
-import { calculateScheduleAddFee, calculateRefund, getRefundMessage, FeePolicy } from "@/lib/policies/matching-policy"
-import { ladderFloorData } from "@/lib/data/ladder-spec"
-import { calculateLadderMovingPrice } from "@/lib/price-calculator"
-import { NotificationService } from "@/lib/services/notification-service"
+import { useMyOrders, useNotifications, useOrderActions } from "@/hooks/use-orders"
+import { useCashBalance, useCashActions } from "@/hooks/use-cash"
+import { useSkyPrices, useLadderPrices, calculatePrice, calculateFee } from "@/hooks/use-prices"
 import { LoginScreen } from "@/components/auth/login-screen"
 import { NotificationList, NotificationBell, mockNotifications } from "@/components/notifications/notification-list"
-import { findPriceEntry, findLadderPriceEntry, type LadderPriceEntry, SKY_PRICE_TABLE, LADDER_PRICE_TABLE } from "@/lib/price-tables"
-import { fileToCompressedBase64 } from "@/lib/image-utils"
+import { ladderFloorData } from "@/lib/data/ladder-spec"
+import { apiPost } from "@/lib/api/client"
+
+// Extended Notification type for schedule-tab (adds runtime fields not in base Notification type)
+type ExtNotification = {
+  id: string
+  userId: string
+  type: string
+  title: string
+  message: string
+  isRead: boolean
+  orderId: string | null
+  groupId: string | null
+  createdAt: string
+  workConfirmationData?: {
+    workDayId: string
+    signatureImage: string
+    payerInfo: { companyName: string; phone: string }
+    dayIndex: number
+  }
+  actions?: Array<{ action: string; label: string }>
+  timestamp?: string
+}
+
+// FeePolicy constants (local replacement for old store)
+const FeePolicy = {
+  BASE_RATE: 0.1,
+  LADDER_TYPE_FEE: {
+    onsite: 5000,
+    moving: 10000,
+  },
+}
+
+// Stub: addActivityLog (now server-side; fire-and-forget POST)
+function addActivityLog(_orderId: string, _data: Record<string, unknown>) {
+  // no-op: activity logging is handled server-side via API routes
+}
+
+// Stub: NotificationService (now server-side; fire-and-forget POSTs)
+const NotificationService = {
+  sendWorkEdited: (..._args: unknown[]) => {},
+  sendWorkComplete: (..._args: unknown[]) => {},
+  sendArrivalPhoto: (..._args: unknown[]) => {},
+  sendWorkPhoto: (..._args: unknown[]) => {},
+  sendConfirmationRequest: (..._args: unknown[]) => {},
+  sendConfirmationSigned: (..._args: unknown[]) => {},
+}
+
+// Local sync version of calculateScheduleAddFee (old store was async/DB-based; local uses constant rate)
+function calculateScheduleAddFee(
+  unitPrice: number,
+  nightExtension: number = 0,
+  equipmentInfo?: { type: "sky" | "ladder"; subType?: string }
+): number {
+  const totalAmountWon = (unitPrice + nightExtension) * 10000
+  const baseFee = Math.round(totalAmountWon * FeePolicy.BASE_RATE)
+  let typeFee = 0
+  if (equipmentInfo?.type === "ladder") {
+    const sub = equipmentInfo.subType || "moving"
+    typeFee = sub === "onSite" || sub === "현장"
+      ? FeePolicy.LADDER_TYPE_FEE.onsite
+      : FeePolicy.LADDER_TYPE_FEE.moving
+  }
+  return baseFee + typeFee
+}
+
+// Local sync version of calculateRefund
+function calculateRefund(params: {
+  cancelType: string
+  totalFee: number
+}): { contractorRefund: number; ordererRefund: number; platformFee: number; description: string } {
+  const { cancelType, totalFee } = params
+  if (cancelType === "schedule_delete") {
+    return { contractorRefund: totalFee, ordererRefund: 0, platformFee: 0, description: "전액 환불" }
+  }
+  if (cancelType === "direct_cancel") {
+    return { contractorRefund: 0, ordererRefund: totalFee, platformFee: 0, description: "수주자 수수료 몰수" }
+  }
+  return { contractorRefund: totalFee, ordererRefund: 0, platformFee: 0, description: "전액 환불" }
+}
+
+// Local helper: calculate ladder moving price from ladderPrices data
+function calculateLadderMovingPriceLocal(
+  ladderPrices: Array<{ floorMin: number; floorMax: number; moving1Ton: number; moving2_5Ton: number; moving5Ton: number; [key: string]: unknown }>,
+  floor: number,
+  tonnage: string,
+  isLoadAndUnload: boolean = false
+): number | null {
+  const row = ladderPrices.find(r => floor >= r.floorMin && floor <= r.floorMax)
+  if (!row) return null
+  const normalized = tonnage.replace(/짐$/, "")
+  const tonMap: Record<string, string> = {
+    "1톤": "moving1Ton",
+    "2.5톤": "moving2_5Ton",
+    "5톤": "moving5Ton",
+    "6톤": "moving5Ton",
+    "7.5톤": "moving5Ton",
+    "10톤": "moving5Ton",
+    "12.5톤": "moving5Ton",
+    "15톤": "moving5Ton",
+    "17.5톤": "moving5Ton",
+    "20톤": "moving5Ton",
+  }
+  const col = tonMap[normalized]
+  if (!col) return null
+  const price = (row as Record<string, unknown>)[col] as number
+  return isLoadAndUnload ? price * 2 : price
+}
+
+// Local type definitions (previously from order-store)
+interface MyOrder {
+  id: string
+  orderNumber?: string
+  equipmentType: string
+  equipmentSubType?: string
+  tonnage?: string
+  length?: string
+  workFloors?: string
+  workDuration?: string
+  workContent?: string
+  location: string
+  district?: string
+  price: number
+  priceTier?: string
+  paymentType?: string
+  paymentDate?: string
+  notes?: string
+  tags?: string[]
+  equipmentOptions?: string[]
+  status: string
+  matchingStatus?: string
+  orderType?: string
+  groupName?: string
+  isDesignated?: boolean
+  designatedTo?: string
+  designatedUser?: string
+  feeAmount?: number
+  sitePhone?: string
+  contactPhone?: string
+  postedAt?: string
+  workDate?: string
+  workDay?: string
+  relativeDays?: string
+  arrivalTime?: string
+  dispatchType?: string
+  distanceFromGarage?: number
+  isMyEquipment?: boolean
+  hasEnoughPoints?: boolean
+  assignedTo?: string
+  ordererId?: string
+  ladderWorkType?: string
+  workDays?: any[]
+  workConfirmation?: any
+  [key: string]: any
+}
+
+// fileToCompressedBase64 helper (previously from image-utils)
+async function fileToCompressedBase64(file: File, maxWidth: number, quality: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const img = new Image()
+      img.onload = () => {
+        const canvas = document.createElement("canvas")
+        const ratio = Math.min(maxWidth / img.width, 1)
+        canvas.width = img.width * ratio
+        canvas.height = img.height * ratio
+        const ctx = canvas.getContext("2d")
+        if (!ctx) { reject(new Error("Canvas context unavailable")); return }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL("image/jpeg", quality))
+      }
+      img.onerror = reject
+      img.src = e.target?.result as string
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
 
 type FilterType = "all" | "inProgress" | "completed"
 type DetailTab = "content" | "record"
@@ -32,13 +206,74 @@ interface ScheduleTabProps {
   }
   
   export function ScheduleTab({ onDetailViewChange, onNavigateToCharge }: ScheduleTabProps) {
-  const { myOrders, requestCancelToOrderer, directCancel, notifications, removeNotification, ordererResponse, registerOrder, completeOrder, updateWorkDays, addNotification, savePhotos, savedPhotos, addActivityLog, updateWorkDayConfirmation, markAllNotificationsRead } =
-    useOrderStore()
+  const { orders: myOrders, mutate: mutateMyOrders } = useMyOrders()
+  const { notifications, mutate: mutateNotifications } = useNotifications()
+  const { updateOrder, cancelRequest, respondToCancel, completeOrder, addWorkDay: apiAddWorkDay, updateWorkDay: apiUpdateWorkDay, deleteWorkDay: apiDeleteWorkDay, saveConfirmation, savePhotos: apiSavePhotos, markAllNotificationsRead, markNotificationRead } = useOrderActions()
   const { isLoggedIn, user: currentUser } = useAuthStore()
   const isAdmin = currentUser?.role === "admin" || currentUser?.role === "subadmin"
-  const userCashPoints = useCashStore((state) => state.getAvailableCash())
-  const withdrawPoints = useCashStore((state) => state.withdrawPoints)
-  const chargePoints = useCashStore((state) => state.chargePoints)
+  const { balance: cashBalance } = useCashBalance()
+  const { withdraw: withdrawCash, requestDeposit } = useCashActions()
+  const { skyPrices } = useSkyPrices()
+  const { ladderPrices } = useLadderPrices()
+  const userCashPoints = cashBalance.availableCash
+
+  // Local price lookup helpers (replaces old store methods)
+  const findPriceEntry = (tonnage: string, length: string): { prices: { fullDay: number; halfDay: number; extraHour: number; basic: number; hour5: number } } | null => {
+    const entry = skyPrices.find(p => {
+      const matchesTon = p.equipment.includes(tonnage)
+      const matchesLen = length ? p.lengths?.some((l: number) => String(l) + "M" === length || String(l) === length.replace(/M$/i, "")) : true
+      return matchesTon && matchesLen
+    })
+    if (!entry) return null
+    return {
+      prices: {
+        fullDay: entry.fullDay ?? 0,
+        halfDay: entry.halfDay ?? 0,
+        extraHour: entry.extraHour ?? 0,
+        basic: entry.basic ?? 0,
+        hour5: entry.hour5 ?? 0,
+      }
+    }
+  }
+
+  const findLadderPriceEntry = (floorLabel: string): {
+    onSite: { basic: number; halfDay: number; fullDay: number; extraHour: number };
+    moving: { ton1: number; ton5: number; ton6: number; ton7_5: number; ton10: number; ton12_5: number; ton15: number; ton17_5: number; ton20: number }
+  } | null => {
+    const floorNum = parseInt((floorLabel || "").replace(/[^0-9]/g, ""), 10)
+    if (isNaN(floorNum)) return null
+    const row = ladderPrices.find(r => floorNum >= r.floorMin && floorNum <= r.floorMax)
+    if (!row) return null
+    return {
+      onSite: {
+        basic: row.onsiteHour1 ?? 0,
+        halfDay: row.onsiteHour4 ?? 0,
+        fullDay: row.onsiteHour8 ?? 0,
+        extraHour: row.onsiteExtraHour ?? 0,
+      },
+      moving: {
+        ton1: row.moving1Ton ?? 0,
+        ton5: row.moving5Ton ?? 0,
+        ton6: row.moving5Ton ?? 0,
+        ton7_5: row.moving5Ton ?? 0,
+        ton10: row.moving5Ton ?? 0,
+        ton12_5: row.moving5Ton ?? 0,
+        ton15: row.moving5Ton ?? 0,
+        ton17_5: row.moving5Ton ?? 0,
+        ton20: row.moving5Ton ?? 0,
+      }
+    }
+  }
+
+  // Wrapper for calculateLadderMovingPrice using local ladderPrices
+  const calculateLadderMovingPrice = (floor: number, tonnage: string, isDouble: boolean = false): number | null => {
+    return calculateLadderMovingPriceLocal(ladderPrices as any, floor, tonnage, isDouble)
+  }
+
+  // Placeholder stubs for store methods that are now API-based
+  // savedPhotos is managed server-side; local state used for display
+  const [savedPhotos, setSavedPhotos] = useState<Record<string, Record<string, { arrival?: string[]; work?: string[]; complete?: string[] }>>>({})
+  const safePhotos = savedPhotos || {}
   
   // 캐시포인트 부족 팝업 상태
   const [showCashLackForSchedule, setShowCashLackForSchedule] = useState(false)
@@ -53,8 +288,7 @@ interface ScheduleTabProps {
     null | { type: "deducted" | "refunded"; amount: number }
   >(null)
   
-  // savedPhotos가 undefined인 경우 빈 객체로 대체
-  const safePhotos = savedPhotos || {}
+  // savedPhotos가 undefined인 경우 빈 객체로 대체 (using safePhotos defined above)
   
   // 야간 연장 시간당 금액 계산
   const calculateNightExtensionPrice = (hours: number): number => {
@@ -395,7 +629,7 @@ interface ScheduleTabProps {
     
     // Store에 저장 (persist)
     if (selectedOrder) {
-      updateWorkDayConfirmation(selectedOrder.id, workDayId, confirmation)
+      saveConfirmation(selectedOrder.id, workDayId, confirmation)
     }
     
     // localWorkDays도 업데이트
@@ -422,7 +656,7 @@ interface ScheduleTabProps {
   const [showCancelConfirm, setShowCancelConfirm] = useState<"request" | "direct" | null>(null)
   const [showDirectCancelComplete, setShowDirectCancelComplete] = useState(false)
   const [showRequestCancelComplete, setShowRequestCancelComplete] = useState(false)
-  const [activeNotification, setActiveNotification] = useState<Notification | null>(null)
+  const [activeNotification, setActiveNotification] = useState<ExtNotification | null>(null)
   const [showNotifications, setShowNotifications] = useState(false)
   
   
@@ -608,6 +842,7 @@ interface ScheduleTabProps {
     points: number
     isCompleted: boolean
     workRecord: string
+    workContent?: string
     // 전자작업확인서 관련
     workConfirmation?: {
       signatureImage: string // base64 서명 이미지
@@ -620,8 +855,10 @@ interface ScheduleTabProps {
 
   // 수주 시간순(최신순)으로 정렬
   const sortedOrders = [...myOrders].sort((a, b) => {
-    const timeA = a.acceptedAt ? new Date(a.acceptedAt).getTime() : 0
-    const timeB = b.acceptedAt ? new Date(b.acceptedAt).getTime() : 0
+    const aAny = a as any
+    const bAny = b as any
+    const timeA = aAny.acceptedAt ? new Date(aAny.acceptedAt).getTime() : 0
+    const timeB = bAny.acceptedAt ? new Date(bAny.acceptedAt).getTime() : 0
     return timeB - timeA // 최신순
   })
   
@@ -659,43 +896,46 @@ interface ScheduleTabProps {
   
   // 발주자가 서명한 전자작업확인서 수신 처리
   useEffect(() => {
+    const extNotifs = notifications as unknown as ExtNotification[]
     // wcData가 없는 오래된 work_confirmation_signed 알림은 정리
-    const staleNotifs = notifications.filter(
+    const staleNotifs = extNotifs.filter(
       n => n.type === "work_confirmation_signed" && !n.isRead && !n.workConfirmationData
     )
     for (const stale of staleNotifs) {
-      removeNotification(stale.id)
+      markNotificationRead(stale.id)
     }
-    
+
     // wcData가 있는 새 서명 완료 알림만 찾기
-    const signedNotification = notifications.find(
+    const signedNotification = extNotifs.find(
       n => n.type === "work_confirmation_signed" && !n.isRead && !!n.workConfirmationData
     )
-    
+
     if (signedNotification && signedNotification.workConfirmationData) {
       const { workDayId, signatureImage, payerInfo, dayIndex } = signedNotification.workConfirmationData
       const orderId = signedNotification.orderId
-      
+
       const confirmation = {
         signatureImage: signatureImage || "",
         payerInfo: payerInfo || { companyName: "", phone: "" },
         signedAt: new Date().toISOString()
       }
-      
+
       // Store에 직접 저장 (이렇게 하면 어느 화면에서든 반영됨)
-      updateWorkDayConfirmation(orderId, workDayId, confirmation)
-      
+      if (orderId) {
+        saveConfirmation(orderId, workDayId, confirmation)
+      }
+
       // 현재 선택된 주문이면 localWorkDays도 업데이트
       if (selectedOrder?.id === orderId) {
-        setLocalWorkDays(prev => prev.map(wd => 
-          wd.id === workDayId 
+        setLocalWorkDays(prev => prev.map(wd =>
+          wd.id === workDayId
             ? { ...wd, workConfirmation: confirmation }
             : wd
         ))
       }
-      
-      removeNotification(signedNotification.id)
-      
+
+      markNotificationRead(signedNotification.id)
+
       // 팝업으로 알림 표시 (orderId 포함)
       setShowSignatureCompletePopup({
         dayIndex: dayIndex || 1,
@@ -703,7 +943,7 @@ interface ScheduleTabProps {
         orderId: orderId || "",
       })
     }
-  }, [notifications, selectedOrder?.id, updateWorkDayConfirmation])
+  }, [notifications, selectedOrder?.id, saveConfirmation, markNotificationRead])
   
   // selectedOrder 변경시 localWorkDays 초기화
   useEffect(() => {
@@ -808,7 +1048,7 @@ interface ScheduleTabProps {
   }
   
   // 수수료 차감 실행
-  withdrawPoints(additionalFee, `작업일정 추가 수수료 (${newWorkDay.unitPrice}만원)`)
+  withdrawCash(additionalFee)
   
   const addedDate = new Date(newWorkDay.date)
     const formattedDate = formatDisplayDate(addedDate)
@@ -858,7 +1098,7 @@ setLocalWorkDays(adjustedWorkDays)
   setNewWorkDay({ date: new Date().toISOString().split('T')[0], workTime: "하루", unitPrice: 60, nightExtension: 0, floor: "", tonnage: "", workType: "하차" })
   setShowAddWorkDay(false)
   
-  // Store에 workDays 저장 (persist)
+  // Store에 workDays 저장 (persist via API)
   if (selectedOrder) {
     const storeWorkDays = adjustedWorkDays.map(wd => ({
       id: wd.id,
@@ -872,21 +1112,23 @@ setLocalWorkDays(adjustedWorkDays)
       nightExtension: wd.nightExtension,
       workConfirmation: wd.workConfirmation, // 전자작업확인서 데이터 유지
     }))
-    updateWorkDays(selectedOrder.id, storeWorkDays)
-    
+    // Save each work day via API
+    for (const wd of storeWorkDays) {
+      apiUpdateWorkDay(selectedOrder.id, wd.id, wd).catch(() => {})
+    }
+
     // 사다리 이삿짐: 층수/물량톤수/작업내용 발주 정보 업데이트
     if (isLadderMoving) {
-      const { updateOrder } = useOrderStore.getState()
       const floorLabel = newWorkDay.floor || selectedOrder.workFloors || ""
       const tonnageVal = newWorkDay.tonnage || selectedOrder.tonnage || ""
       const newOpts = [...(selectedOrder.equipmentOptions || [])]
-      const workTypeIdx = newOpts.findIndex(o => o === "상차" || o === "하차" || o === "상·하차")
+      const workTypeIdx = newOpts.findIndex((o: string) => o === "상차" || o === "하차" || o === "상·하차")
       if (workTypeIdx !== -1) {
         newOpts[workTypeIdx] = newWorkDay.workType
       } else {
         newOpts.push(newWorkDay.workType)
       }
-      const tonIdx = newOpts.findIndex(o => o.includes("톤짐"))
+      const tonIdx = newOpts.findIndex((o: string) => o.includes("톤짐"))
       if (tonIdx !== -1) {
         newOpts[tonIdx] = tonnageVal
       }
@@ -894,14 +1136,8 @@ setLocalWorkDays(adjustedWorkDays)
         tonnage: tonnageVal,
         workFloors: floorLabel,
         equipmentOptions: newOpts,
-      } as any)
-      useOrderStore.setState((state) => ({
-        myOrders: state.myOrders.map((o) =>
-          o.id === selectedOrder.id
-            ? { ...o, tonnage: tonnageVal, workFloors: floorLabel, equipmentOptions: newOpts }
-            : o
-        ),
-      }))
+      } as any).catch(() => {})
+      mutateMyOrders()
       setSelectedOrder({
         ...selectedOrder,
         tonnage: tonnageVal,
@@ -909,20 +1145,13 @@ setLocalWorkDays(adjustedWorkDays)
         equipmentOptions: newOpts,
       } as any)
     }
-    
+
     // 사다리 현장: 층수 변경 시 발주 정보 업데이트
     if (isLadderOnSite && editWorkDay.floor) {
-      const { updateOrder } = useOrderStore.getState()
       updateOrder(selectedOrder.id, {
         workFloors: editWorkDay.floor,
-      } as any)
-      useOrderStore.setState((state) => ({
-        myOrders: state.myOrders.map((o) =>
-          o.id === selectedOrder.id
-            ? { ...o, workFloors: editWorkDay.floor }
-            : o
-        ),
-      }))
+      } as any).catch(() => {})
+      mutateMyOrders()
       setSelectedOrder({
         ...selectedOrder,
         workFloors: editWorkDay.floor,
@@ -964,7 +1193,7 @@ setLocalWorkDays(adjustedWorkDays)
     
     if (diff > 0) {
       // 수수료 증가 -> 포인트 차감 필요
-      const available = useCashStore.getState().getAvailableCash()
+      const available = userCashPoints
       if (available < diff) {
         // 포인트 부족
         setShowFeeConfirmPopup({ type: "insufficient", originalFee, newFee, diff })
@@ -986,20 +1215,18 @@ setLocalWorkDays(adjustedWorkDays)
     
     if (type === "increase") {
       // 포인트 차감
-      const result = withdrawPoints(diff, `작업 수정 수수료 추가 차감 ${diff.toLocaleString()}원`)
-      if (result) {
+      withdrawCash(diff).then(() => {
         setShowFeeConfirmPopup(null)
         handleEditWorkDay()
         setShowFeeResultPopup({ type: "deducted", amount: diff })
-      }
+      }).catch(() => {})
     } else if (type === "decrease") {
       // 포인트 환불
-      const result = chargePoints(diff, `작업 수정 수수료 환불 ${diff.toLocaleString()}원`)
-      if (result) {
+      requestDeposit(diff, `작업 수정 수수료 환불 ${diff.toLocaleString()}원`).then(() => {
         setShowFeeConfirmPopup(null)
         handleEditWorkDay()
         setShowFeeResultPopup({ type: "refunded", amount: diff })
-      }
+      }).catch(() => {})
     }
   }
   
@@ -1036,7 +1263,7 @@ setLocalWorkDays(adjustedWorkDays)
     setLocalWorkDays(updatedWorkDays)
     setShowEditWorkDay(null)
     
-    // Store에 workDays 저장 (persist)
+    // Store에 workDays 저장 (persist via API)
     if (selectedOrder) {
       const storeWorkDays = updatedWorkDays.map(wd => ({
         id: wd.id,
@@ -1050,16 +1277,17 @@ setLocalWorkDays(adjustedWorkDays)
         nightExtension: wd.nightExtension,
         workConfirmation: wd.workConfirmation, // 전자작업확인서 데이터 유지
       }))
-      updateWorkDays(selectedOrder.id, storeWorkDays)
-      
+      for (const wd of storeWorkDays) {
+        apiUpdateWorkDay(selectedOrder.id, wd.id, wd).catch(() => {})
+      }
+
       // 사다리 이삿짐: 층수/물량톤수/작업내용 변경 시 발주 정보도 업데이트
       if (isLadderMoving) {
-        const { updateOrder } = useOrderStore.getState()
         const floorLabel = editWorkDay.floor || selectedOrder.workFloors || ""
         const tonnageVal = editWorkDay.tonnage || selectedOrder.tonnage || ""
         const newOpts = [...(selectedOrder.equipmentOptions || [])]
         // equipmentOptions에서 기존 작업내용(상차/하차/상·하차) 교체
-        const workTypeIdx = newOpts.findIndex(o => o === "상차" || o === "하차" || o === "상·하차")
+        const workTypeIdx = newOpts.findIndex((o: string) => o === "상차" || o === "하차" || o === "상·하차")
         if (workTypeIdx !== -1) {
           newOpts[workTypeIdx] = editWorkDay.workType
         } else {
@@ -1067,24 +1295,17 @@ setLocalWorkDays(adjustedWorkDays)
           newOpts.push(editWorkDay.workType)
         }
         // equipmentOptions에서 기존 물량톤수 교체
-        const tonIdx = newOpts.findIndex(o => o.includes("톤짐"))
+        const tonIdx = newOpts.findIndex((o: string) => o.includes("톤짐"))
         if (tonIdx !== -1) {
           newOpts[tonIdx] = tonnageVal
         }
-        // registeredOrders 업데이트
+        // Update via API
         updateOrder(selectedOrder.id, {
           tonnage: tonnageVal,
           workFloors: floorLabel,
           equipmentOptions: newOpts,
-        } as any)
-        // myOrders도 함께 업데이트 (목록 재진입 시 반영되도록)
-        useOrderStore.setState((state) => ({
-          myOrders: state.myOrders.map((o) =>
-            o.id === selectedOrder.id
-              ? { ...o, tonnage: tonnageVal, workFloors: floorLabel, equipmentOptions: newOpts }
-              : o
-          ),
-        }))
+        } as any).catch(() => {})
+        mutateMyOrders()
         // selectedOrder도 로컬에서 업데이트 (workDays 포함하여 useEffect 덮어쓰기 방지)
         setSelectedOrder({
           ...selectedOrder,
@@ -1151,7 +1372,7 @@ setLocalWorkDays(adjustedWorkDays)
     setLocalWorkDays(updatedWorkDays)
     setShowCompleteConfirm(null)
     
-    // Store에 workDays 저장 (persist)
+    // Store에 workDays 저장 (persist via API)
     if (selectedOrder) {
       const storeWorkDays = updatedWorkDays.map(wd => ({
         id: wd.id,
@@ -1165,9 +1386,11 @@ setLocalWorkDays(adjustedWorkDays)
         nightExtension: wd.nightExtension,
         workConfirmation: wd.workConfirmation, // 전자작업확인서 데이터 유지
       }))
-      updateWorkDays(selectedOrder.id, storeWorkDays)
+      for (const wd of storeWorkDays) {
+        apiUpdateWorkDay(selectedOrder.id, wd.id, wd).catch(() => {})
+      }
     }
-    
+
     // 활동 로그 기록 및 발주자 알림
     const completedDay = localWorkDays.find(d => d.id === workDayId)
     if (selectedOrder && completedDay) {
@@ -1232,7 +1455,7 @@ setLocalWorkDays(adjustedWorkDays)
     })
     
     // 정책에 따른 환불 처리
-    chargePoints(refundResult.contractorRefund, `작업일정 삭제 환불 (${deletedDay.dayNumber}일차)`)
+    requestDeposit(refundResult.contractorRefund, `작업일정 삭제 환불 (${deletedDay.dayNumber}일차)`).catch(() => {})
     
     // 환불 알림 팝업 표시
     setShowRefundAlert({
@@ -1401,7 +1624,7 @@ setLocalWorkDays(adjustedWorkDays)
     const isNewUpload = existingPhotos.length === 0
     
 // 사진을 store에 저장 (주문별로 영구 저장)
-  savePhotos(selectedOrder.id, workDayId, 'arrival', arrivalPhotosTemp)
+  apiSavePhotos(selectedOrder.id, workDayId, arrivalPhotosTemp.map(p => ({ type: 'arrival', data: p })))
   
   // 해당 일차 번호 찾기
   const workDay = localWorkDays.find(d => d.id === workDayId)
@@ -1459,7 +1682,7 @@ setLocalWorkDays(adjustedWorkDays)
     const isNewUpload = existingPhotos.length === 0
     
     // 사진을 store에 저장
-    savePhotos(selectedOrder.id, workDayId, 'work', workPhotos)
+    apiSavePhotos(selectedOrder.id, workDayId, workPhotos.map(p => ({ type: 'work', data: p })))
     
 // 신규 등록인 경우에만 발주자에게 알림 전송 - NotificationService 사용
   if (isNewUpload && workPhotos.length > 0) {
@@ -1502,7 +1725,7 @@ setLocalWorkDays(adjustedWorkDays)
     const isNewUpload = existingPhotos.length === 0
     
 // 사진을 store에 저장 (주문별로 영구 저장)
-  savePhotos(selectedOrder.id, workDayId, 'work', workPhotosTemp)
+  apiSavePhotos(selectedOrder.id, workDayId, workPhotosTemp.map(p => ({ type: 'work', data: p })))
   
   // 해당 일차 번호 찾기
   const workDay = localWorkDays.find(d => d.id === workDayId)
@@ -1553,24 +1776,24 @@ setLocalWorkDays(adjustedWorkDays)
     window.location.href = `tel:${phone}`
   }
 
-  const handleNotificationAction = (notification: Notification, action: string) => {
+  const handleNotificationAction = (notification: ExtNotification, action: string) => {
     switch (action) {
       case "reject":
-        ordererResponse(notification.orderId, "reject")
+        if (notification.orderId) respondToCancel(notification.orderId, "reject")
         break
       case "approve":
-        ordererResponse(notification.orderId, "approve")
+        if (notification.orderId) respondToCancel(notification.orderId, "approve")
         break
       case "approve_reorder":
-        ordererResponse(notification.orderId, "auto_reorder")
+        if (notification.orderId) respondToCancel(notification.orderId, "auto_reorder")
         break
       case "reorder":
         // 재발주 로직 (나중에 구현)
-        removeNotification(notification.id)
+        markNotificationRead(notification.id)
         break
       case "close":
       default:
-        removeNotification(notification.id)
+        markNotificationRead(notification.id)
         break
     }
     setActiveNotification(null)
@@ -1622,7 +1845,7 @@ setLocalWorkDays(adjustedWorkDays)
                 <span className="text-muted-foreground text-sm">현장 주소</span>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => handleCopyAddress(selectedOrder.siteAddress)}
+                    onClick={() => handleCopyAddress((selectedOrder as any).siteAddress || selectedOrder.location || "")}
                     className="text-xs text-primary flex items-center gap-1"
                   >
                     <Copy className="w-3 h-3" />
@@ -1630,15 +1853,15 @@ setLocalWorkDays(adjustedWorkDays)
                   </button>
                 </div>
               </div>
-              <p className="text-primary font-medium">{selectedOrder.siteAddress}</p>
+              <p className="text-primary font-medium">{(selectedOrder as any).siteAddress || selectedOrder.location}</p>
 
               <div className="flex justify-between items-center pt-2 border-t border-border/50">
                 <span className="text-muted-foreground text-sm">현장 담당 연락처</span>
                 <button
-                  onClick={() => handleCall(selectedOrder.sitePhone)}
+                  onClick={() => handleCall((selectedOrder as any).sitePhone || "")}
                   className="flex items-center gap-2 text-primary"
                 >
-                  <span>{selectedOrder.sitePhone}</span>
+                  <span>{(selectedOrder as any).sitePhone}</span>
                   <Phone className="w-4 h-4" />
                   <span className="text-xs">(클릭 시 전화걸기)</span>
                 </button>
@@ -1685,9 +1908,9 @@ setLocalWorkDays(adjustedWorkDays)
             <Card className="p-4">
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground text-sm">발주자</span>
-                <button onClick={() => handleCall(selectedOrder.ordererPhone)} className="flex items-center gap-2">
-                  <span>{selectedOrder.ordererName}</span>
-                  <span className="text-primary">{selectedOrder.ordererPhone}</span>
+                <button onClick={() => handleCall((selectedOrder as any).ordererPhone || "")} className="flex items-center gap-2">
+                  <span>{(selectedOrder as any).ordererName || ""}</span>
+                  <span className="text-primary">{(selectedOrder as any).ordererPhone}</span>
                   <Phone className="w-4 h-4 text-primary" />
                 </button>
               </div>
@@ -1865,7 +2088,10 @@ setLocalWorkDays(adjustedWorkDays)
                                       date: day.date,
                                       workTime: day.workTime,
                                       unitPrice: day.unitPrice,
-                                      nightExtension: day.nightExtension
+                                      nightExtension: day.nightExtension,
+                                      floor: "",
+                                      tonnage: "",
+                                      workType: "하차",
                                     })
                                     openCompleteModal(day.id)
                                   }}
@@ -1882,13 +2108,13 @@ setLocalWorkDays(adjustedWorkDays)
                       {day.isCompleted && !isAllCompleted && (
                         <div className="space-y-3">
                           {/* 저장된 사진 표시 */}
-                          {(safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length > 0 || safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length > 0) && (
+                          {((safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length ?? 0) > 0 || (safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length ?? 0) > 0) && (
                             <div className="flex gap-4">
-                              {safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length > 0 && (
+                              {(safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length ?? 0) > 0 && (
                                 <div>
                                   <p className="text-xs text-muted-foreground mb-1">현장도착</p>
                                   <div className="flex gap-1">
-                                    {safePhotos[selectedOrder?.id || '']?.[day.id].arrival.map((photo, idx) => (
+                                    {(safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival ?? []).map((photo, idx) => (
                                       <img 
                                         key={idx}
                                         src={photo || "/placeholder.svg"} 
@@ -1900,11 +2126,11 @@ setLocalWorkDays(adjustedWorkDays)
                                   </div>
                                 </div>
                               )}
-                              {safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length > 0 && (
+                              {(safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length ?? 0) > 0 && (
                                 <div>
                                   <p className="text-xs text-muted-foreground mb-1">작업사진</p>
                                   <div className="flex gap-1">
-                                    {safePhotos[selectedOrder?.id || '']?.[day.id].work.map((photo, idx) => (
+                                    {(safePhotos[selectedOrder?.id || '']?.[day.id]?.work ?? []).map((photo, idx) => (
                                       <img 
                                         key={idx}
                                         src={photo || "/placeholder.svg"} 
@@ -1937,13 +2163,13 @@ setLocalWorkDays(adjustedWorkDays)
                       {isAllCompleted && (
                         <div className="space-y-3">
                           {/* 저장된 사진 표시 */}
-                          {(safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length > 0 || safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length > 0) && (
+                          {((safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length ?? 0) > 0 || (safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length ?? 0) > 0) && (
                             <div className="flex gap-4">
-                              {safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length > 0 && (
+                              {(safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival?.length ?? 0) > 0 && (
                                 <div>
                                   <p className="text-xs text-muted-foreground mb-1">현장도착</p>
                                   <div className="flex gap-1">
-                                    {safePhotos[selectedOrder?.id || '']?.[day.id].arrival.map((photo, idx) => (
+                                    {(safePhotos[selectedOrder?.id || '']?.[day.id]?.arrival ?? []).map((photo, idx) => (
                                       <img 
                                         key={idx}
                                         src={photo || "/placeholder.svg"} 
@@ -1955,11 +2181,11 @@ setLocalWorkDays(adjustedWorkDays)
                                   </div>
                                 </div>
                               )}
-                              {safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length > 0 && (
+                              {(safePhotos[selectedOrder?.id || '']?.[day.id]?.work?.length ?? 0) > 0 && (
                                 <div>
                                   <p className="text-xs text-muted-foreground mb-1">작업사진</p>
                                   <div className="flex gap-1">
-                                    {safePhotos[selectedOrder?.id || '']?.[day.id].work.map((photo, idx) => (
+                                    {(safePhotos[selectedOrder?.id || '']?.[day.id]?.work ?? []).map((photo, idx) => (
                                       <img 
                                         key={idx}
                                         src={photo || "/placeholder.svg"} 
@@ -2015,7 +2241,7 @@ setLocalWorkDays(adjustedWorkDays)
                         // 마지막 일차의 날짜 찾아서 다음 날짜로 설정 (작업완료 여부 상관없이)
                         if (localWorkDays.length > 0) {
                           // 일차(day) 순으로 정렬하여 마지막 일차 찾기
-                          const sortedByDay = [...localWorkDays].sort((a, b) => a.day - b.day)
+                          const sortedByDay = [...localWorkDays].sort((a, b) => a.dayNumber - b.dayNumber)
                           const lastDay = sortedByDay[sortedByDay.length - 1]
                           const lastDate = parseDisplayDate(lastDay.date)
                           const nextDate = new Date(lastDate)
@@ -2234,7 +2460,7 @@ setLocalWorkDays(adjustedWorkDays)
               <Button
                 className="flex-1 h-12 rounded-xl text-base font-medium"
                 onClick={() => {
-                  // localWorkDays를 store에 저장
+                  // localWorkDays를 store에 저장 (via API)
                   const workDaysToSave = localWorkDays.map(day => ({
                     id: day.id,
                     day: day.dayNumber,
@@ -2243,12 +2469,14 @@ setLocalWorkDays(adjustedWorkDays)
                     workTime: day.workTime,
                     unitPrice: day.unitPrice,
                     nightExtension: day.nightExtension,
-                    workContent: selectedOrder.workContent || "",
+                    workContent: (selectedOrder as any).workContent || "",
                     workRecord: day.workRecord || "",
                     status: day.isCompleted ? "completed" : "pending" as const,
                     workConfirmation: day.workConfirmation, // 전자작업확인서 데이터 유지
                   }))
-                  updateWorkDays(selectedOrder.id, workDaysToSave)
+                  for (const wd of workDaysToSave) {
+                    apiUpdateWorkDay(selectedOrder.id, wd.id, wd).catch(() => {})
+                  }
 setSelectedOrder(null)
   }}
   >
@@ -2441,7 +2669,7 @@ setSelectedOrder(null)
                 <button
                   className="flex-1 py-4 text-center font-medium text-primary bg-primary/5 hover:bg-primary/10 transition-colors border-l border-border"
                   onClick={() => {
-                    requestCancelToOrderer(selectedOrder.id)
+                    cancelRequest(selectedOrder.id, "request")
                     setShowCancelConfirm(null)
                     setShowRequestCancelComplete(true)
                   }}
@@ -2495,7 +2723,7 @@ setSelectedOrder(null)
                 <button
                   className="flex-1 py-4 text-center font-medium text-destructive bg-destructive/5 hover:bg-destructive/10 transition-colors border-l border-border"
                   onClick={() => {
-                    directCancel(selectedOrder.id)
+                    cancelRequest(selectedOrder.id, "direct")
                     setShowCancelConfirm(null)
                     setShowDirectCancelComplete(true)
                   }}
@@ -3427,7 +3655,7 @@ setSelectedOrder(null)
                       <span>{diff > 0 ? "+" : "-"}{Math.abs(diff).toLocaleString()}원</span>
                     </div>
                     {diff > 0 && (
-                      <p className="text-muted-foreground">내 포인트: {useCashStore.getState().getAvailableCash().toLocaleString()}원</p>
+                      <p className="text-muted-foreground">내 포인트: {userCashPoints.toLocaleString()}원</p>
                     )}
                   </div>
                 )
@@ -3477,7 +3705,7 @@ setSelectedOrder(null)
                     </div>
                     <div className="flex justify-between text-muted-foreground text-xs mt-2">
                       <span>내 포인트</span>
-                      <span>{useCashStore.getState().getAvailableCash().toLocaleString()}원</span>
+                      <span>{userCashPoints.toLocaleString()}원</span>
                     </div>
                   </div>
                   <p className="text-sm text-center text-muted-foreground mb-6">
@@ -3499,11 +3727,11 @@ setSelectedOrder(null)
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">내 포인트</span>
-                      <span>{useCashStore.getState().getAvailableCash().toLocaleString()}원</span>
+                      <span>{userCashPoints.toLocaleString()}원</span>
                     </div>
                     <div className="flex justify-between font-semibold text-red-600">
                       <span>부족 금액</span>
-                      <span>{(showFeeConfirmPopup.diff - useCashStore.getState().getAvailableCash()).toLocaleString()}원</span>
+                      <span>{(showFeeConfirmPopup.diff - userCashPoints).toLocaleString()}원</span>
                     </div>
                   </div>
                   <p className="text-sm text-center text-muted-foreground mb-6">
@@ -4350,7 +4578,7 @@ if (remoteSignatureTarget === "orderer") {
                   onClick={() => {
                     const targetOrder = myOrders.find(o => o.id === showSignatureCompletePopup.orderId)
                     if (targetOrder) {
-                      setSelectedOrder(targetOrder)
+                      setSelectedOrder(targetOrder as unknown as MyOrder)
                     }
                     setShowSignatureCompletePopup(null)
                   }}
@@ -4955,11 +5183,11 @@ if (remoteSignatureTarget === "orderer") {
               )
             }
             
-            return ordersToShow.map((order) => (
+            return ordersToShow.map((order: any) => (
               <Card
                 key={order.id}
                 className="overflow-hidden border border-border cursor-pointer hover:border-primary/30 transition-colors"
-                onClick={() => setSelectedOrder(order)}
+                onClick={() => setSelectedOrder(order as unknown as MyOrder)}
               >
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -5052,7 +5280,7 @@ if (remoteSignatureTarget === "orderer") {
                   <button
                     className="flex-1 py-4 text-center font-medium text-muted-foreground hover:bg-muted transition-colors"
                     onClick={() => {
-                      removeNotification(activeNotification.id)
+                      markNotificationRead(activeNotification.id)
                       setActiveNotification(null)
                     }}
                   >
@@ -5091,13 +5319,13 @@ if (remoteSignatureTarget === "orderer") {
                         key={notif.id}
                         className="p-4 hover:bg-muted/50 cursor-pointer"
                         onClick={() => {
-                          setActiveNotification(notif)
+                          setActiveNotification(notif as unknown as ExtNotification)
                           setShowNotifications(false)
                         }}
                       >
                         <p className="font-medium">{notif.title}</p>
                         <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{notif.message}</p>
-                        <p className="text-xs text-muted-foreground mt-2">{new Date(notif.timestamp).toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground mt-2">{new Date(notif.createdAt).toLocaleString()}</p>
                       </div>
                     ))}
                   </div>

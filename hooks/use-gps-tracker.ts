@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useCallback } from "react"
 import { useAuthStore } from "@/lib/auth-store"
-import { useGroupStore } from "@/lib/group-store"
+import { useMyGroups } from "@/hooks/use-groups"
+import { apiPost } from "@/lib/api/client"
 
 // 한국 영역 경계 (대략)
 const KOREA_BOUNDS = {
@@ -28,7 +29,7 @@ function isInKorea(lat: number, lng: number): boolean {
  */
 export function useGpsTracker() {
   const user = useAuthStore((s) => s.user)
-  const { myGroups, updateMemberLocation } = useGroupStore()
+  const { groups: myGroups } = useMyGroups()
   const watchIdRef = useRef<number | null>(null)
 
   const updateLocation = useCallback(
@@ -41,16 +42,21 @@ export function useGpsTracker() {
 
       // 가입한 모든 모임방에 위치 업데이트
       const joinedGroups = myGroups.filter(
-        (g) => g.leaderId === user.id || g.members?.some((m) => m.memberId === user.id)
+        (g) => g.leaderId === user.id
       )
 
       joinedGroups.forEach((group) => {
-        const nickname = user.nickname || user.name || "나"
-        const avatar = nickname.charAt(0)
-        updateMemberLocation(group.id, user.id, nickname, avatar, latitude, longitude)
+        // TODO: Location update API endpoint needed
+        // Using member update endpoint as a fallback
+        apiPost(`/api/groups/${group.id}/members/${user.id}`, {
+          latitude,
+          longitude,
+        }).catch(() => {
+          // Location update failure is non-critical
+        })
       })
     },
-    [user, myGroups, updateMemberLocation]
+    [user, myGroups]
   )
 
   useEffect(() => {

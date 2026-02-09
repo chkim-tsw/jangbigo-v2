@@ -7,8 +7,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import type { Job } from "./job-card"
 import { cn } from "@/lib/utils"
-import { useOrderStore } from "@/lib/order-store"
-import { useCashStore } from "@/lib/cash-store"
+import { useOrderActions } from "@/hooks/use-orders"
+import { useCashBalance } from "@/hooks/use-cash"
 
 interface JobDetailSheetProps {
   job: Job | null
@@ -22,8 +22,9 @@ interface JobDetailSheetProps {
 }
 
 export function JobDetailSheet({ job, open, onOpenChange, onCashCharge, onMatchingSuccess, onEditOrder, onCancelOrder, isMyOrder }: JobDetailSheetProps) {
-  const { approveMatching, addNotification } = useOrderStore()
-  const userCashPoints = useCashStore((state) => state.getAvailableCash())
+  const { matchOrder } = useOrderActions()
+  const { balance } = useCashBalance()
+  const userCashPoints = balance.availableCash
   const [showCashPopup, setShowCashPopup] = useState(false)
   const [showConfirmPopup, setShowConfirmPopup] = useState(false)
   const [showAlreadyMatchedPopup, setShowAlreadyMatchedPopup] = useState(false)
@@ -54,23 +55,23 @@ export function JobDetailSheet({ job, open, onOpenChange, onCashCharge, onMatchi
     setShowConfirmPopup(true)
   }
 
-  const confirmMatching = () => {
+  const confirmMatching = async () => {
     setShowConfirmPopup(false)
     setIsApproving(true)
 
-    // 매칭 승인 처리
-    setTimeout(() => {
-      const result = approveMatching(job.id)
+    try {
+      // 매칭 승인 처리
+      const result = await matchOrder(job.id)
       setIsApproving(false)
-
-      if (result.success) {
-        setShowSuccessPopup(true)
-      } else if (result.error === "이미 매칭이 완료 되었습니다.") {
+      setShowSuccessPopup(true)
+    } catch (err: any) {
+      setIsApproving(false)
+      if (err?.message === "이미 매칭이 완료 되었습니다.") {
         setShowAlreadyMatchedPopup(true)
       } else {
         setShowCashPopup(true)
       }
-    }, 1000)
+    }
   }
 
   return (
@@ -114,7 +115,7 @@ export function JobDetailSheet({ job, open, onOpenChange, onCashCharge, onMatchi
           <div className="flex items-center justify-between px-4 py-4 border-b border-border/50">
             <div className="flex items-center gap-3">
               <Avatar className="w-10 h-10">
-                <AvatarImage src={job.dispatcherAvatar || "/placeholder.svg"} />
+                <AvatarImage src={(job as any).dispatcherAvatar || "/placeholder.svg"} />
                 <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
                   {job.ordererName?.slice(0, 2) || "GO"}
                 </AvatarFallback>
@@ -316,7 +317,7 @@ export function JobDetailSheet({ job, open, onOpenChange, onCashCharge, onMatchi
               <p className="text-center text-sm text-muted-foreground mb-4">
                 (내 보유 포인트: <span className="font-semibold text-foreground">{userCashPoints.toLocaleString()}P</span>)
               </p>
-              
+
               {/* 발주 정보 요약 */}
               <div className="bg-muted/50 rounded-xl p-4">
                 <div className="flex items-center justify-between mb-2">
@@ -331,7 +332,7 @@ export function JobDetailSheet({ job, open, onOpenChange, onCashCharge, onMatchi
                 </p>
               </div>
             </div>
-            
+
             <div className="flex border-t border-border">
               <button
                 className="flex-1 py-4 text-center font-medium text-muted-foreground hover:bg-muted transition-colors"

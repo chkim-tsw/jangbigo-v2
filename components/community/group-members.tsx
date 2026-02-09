@@ -4,12 +4,12 @@ import React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ChevronLeft, Search, Crown, Copy, Users, Trash2, X } from "lucide-react"
-import {
-  useGroupStore,
-  type Group,
-  SKY_MEMBER_TONNAGES,
-  LADDER_MEMBER_TONNAGES,
-} from "@/lib/group-store"
+import { useGroupMembers, useGroupActions } from "@/hooks/use-groups"
+
+interface Group { id: string; name: string; equipment: string | null; members?: { memberId?: string; id?: string; role: string; nickname?: string; memberName?: string; name?: string; equipment?: string | null; tonnage?: string | null; garage?: string; phone?: string; account?: string; attendanceStatus?: string | null }[] }
+
+const SKY_MEMBER_TONNAGES = ["스카이전체", "1톤", "2.5톤", "3.5톤", "5톤", "18톤", "19톤", "굴절"]
+const LADDER_MEMBER_TONNAGES = ["사다리전체", "1톤", "1.4톤", "2.5톤", "3.5톤", "4.5톤", "5톤"]
 
 interface GroupMembersProps {
   group: Group
@@ -17,11 +17,12 @@ interface GroupMembersProps {
 }
 
 export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
-  const { removeMember, updateMemberRole, getGroupById } = useGroupStore()
+  const { members: fetchedMembers, mutate } = useGroupMembers(groupProp.id)
+  const { removeMember, updateMember } = useGroupActions()
 
-  // store에서 최신 group 데이터를 구독 (역할 변경 등이 즉시 반영되도록)
-  const storeGroup = useGroupStore((s) => s.myGroups.find((g) => g.id === groupProp.id))
-  const group = storeGroup ?? groupProp
+  // Use fetched members, fall back to prop members
+  const group = groupProp
+  const groupMembers = fetchedMembers.length > 0 ? fetchedMembers : (group.members || [])
 
   const [equipment, setEquipment] = React.useState<"sky" | "ladder">("sky")
   const [tonnageFilter, setTonnageFilter] = React.useState("스카이전체")
@@ -32,35 +33,34 @@ export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
   const [selectedMemberNick, setSelectedMemberNick] = React.useState<string | null>(null)
 
   // 해당 모임방의 운영자 목록 (group.members에서 동적으로 파생 - 로컬 state 아님)
-  const operators = (group.members || [])
-    .filter((m) => m.role === "manager")
-    .map((m) => m.nickname)
+  const operators = groupMembers
+    .filter((m: { role: string }) => m.role === "manager")
+    .map((m: { nickname?: string; memberName?: string }) => m.nickname || m.memberName)
 
   // 해당 모임방의 members 배열에서 장비 타입별로 필터
-  // - 모임방이 단일 장비(sky/ladder)이면 모든 회원이 해당 장비 탭에 표시
-  // - 모임방이 both이면 각 회원의 equipment 필드 기준으로 분류
-  const groupMembers = group.members || []
   const isSkyOnlyGroup = group.equipment === "sky"
   const isLadderOnlyGroup = group.equipment === "ladder"
-  const skyMembersForGroup = groupMembers.filter((m) =>
+  const skyMembersForGroup = groupMembers.filter((m: { equipment?: string | null }) =>
     isSkyOnlyGroup || m.equipment === "스카이" || m.equipment === "sky" || (!m.equipment && !isLadderOnlyGroup)
   )
-  const ladderMembersForGroup = groupMembers.filter((m) =>
+  const ladderMembersForGroup = groupMembers.filter((m: { equipment?: string | null }) =>
     isLadderOnlyGroup || m.equipment === "사다리" || m.equipment === "ladder" || m.equipment === "고소작업차"
   )
   const currentMemberData = equipment === "sky" ? skyMembersForGroup : ladderMembersForGroup
   const tonnageOptions = equipment === "sky" ? SKY_MEMBER_TONNAGES : LADDER_MEMBER_TONNAGES
 
   const isShowAll = tonnageFilter === "스카이전체" || tonnageFilter === "사다리전체"
-  const filteredMembers = currentMemberData.filter((m) => {
+  const filteredMembers = currentMemberData.filter((m: { tonnage?: string | null; nickname?: string; memberName?: string; name?: string }) => {
     const tonnageMatch = isShowAll || m.tonnage === tonnageFilter
+    const nick = m.nickname || m.memberName || ""
+    const name = m.name || ""
     const searchMatch = searchQuery === "" ||
-      m.nickname.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (m.name || "").toLowerCase().includes(searchQuery.toLowerCase())
+      nick.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      name.toLowerCase().includes(searchQuery.toLowerCase())
     return tonnageMatch && searchMatch
   })
 
-  const getAttendanceLabel = (status: string | null) => {
+  const getAttendanceLabel = (status: string | null | undefined) => {
     if (!status) return "미점호"
     const map: Record<string, string> = {
       full_day: "하루작업",
@@ -75,7 +75,7 @@ export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
     return map[status] || status
   }
 
-  const getAttendanceStyle = (status: string | null) => {
+  const getAttendanceStyle = (status: string | null | undefined) => {
     if (!status) return "bg-gray-100 text-gray-500"
     if (status === "off") return "bg-yellow-100 text-yellow-700"
     return "bg-green-100 text-green-700"
@@ -162,66 +162,71 @@ export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
             </tr>
           </thead>
           <tbody>
-            {filteredMembers.map((member, idx) => (
-              <tr
-                key={idx}
-                className={`border-b border-border ${member.memberId === "user-001" ? "bg-primary/10" : ""}`}
-              >
-                <td className="py-3 px-2 text-center font-medium whitespace-nowrap">
-                  <span className="relative inline-flex items-center">
-                    {member.nickname}
-                    {operators.includes(member.nickname) && (
-                      <Crown className="w-3 h-3 text-yellow-500 absolute -top-2 -right-3" />
-                    )}
-                  </span>
-                </td>
-                <td className="py-3 px-2 text-center whitespace-nowrap text-xs text-muted-foreground">
-                  {member.name || "-"}
-                </td>
-                <td className="py-3 px-2 text-center whitespace-nowrap">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-6 px-2 text-xs bg-transparent"
-                    onClick={() => {
-                      setSelectedMemberId(member.memberId)
-                      setSelectedMemberNick(member.nickname)
-                      setShowManagePopup(true)
-                    }}
-                  >
-                    관리
-                  </Button>
-                </td>
-                <td className="py-3 px-2 text-center whitespace-nowrap">
-                  <span className={`px-2 py-0.5 rounded text-xs ${getAttendanceStyle(member.attendanceStatus)}`}>
-                    {getAttendanceLabel(member.attendanceStatus)}
-                  </span>
-                </td>
-                <td className="py-3 px-2 text-center whitespace-nowrap text-xs">{member.equipment}</td>
-                <td className="py-3 px-2 text-center whitespace-nowrap">{member.tonnage}</td>
-                <td className="py-3 px-2 text-center whitespace-nowrap text-xs">{member.garage}</td>
-                <td className="py-3 px-2 text-center whitespace-nowrap">
-                  <a href={`tel:${member.phone}`} className="text-primary hover:underline">
-                    {member.phone}
-                  </a>
-                </td>
-                <td className="py-3 px-2 text-center whitespace-nowrap">
-                  <div className="flex items-center justify-center gap-1">
-                    <span className="text-xs">{member.account}</span>
-                    <button
+            {(filteredMembers as Record<string, unknown>[]).map((member: Record<string, unknown>, idx: number) => {
+              const nick = (member.nickname || member.memberName || "") as string
+              const memberId = (member.memberId || member.id || "") as string
+              const attendanceStatus = member.attendanceStatus as string | null | undefined
+              return (
+                <tr
+                  key={idx}
+                  className={`border-b border-border ${memberId === "user-001" ? "bg-primary/10" : ""}`}
+                >
+                  <td className="py-3 px-2 text-center font-medium whitespace-nowrap">
+                    <span className="relative inline-flex items-center">
+                      {nick}
+                      {operators.includes(nick) && (
+                        <Crown className="w-3 h-3 text-yellow-500 absolute -top-2 -right-3" />
+                      )}
+                    </span>
+                  </td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap text-xs text-muted-foreground">
+                    {(member.name as string) || "-"}
+                  </td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-xs bg-transparent"
                       onClick={() => {
-                        navigator.clipboard.writeText(member.account)
-                        alert("계좌정보가 복사되었습니다.")
+                        setSelectedMemberId(memberId)
+                        setSelectedMemberNick(nick)
+                        setShowManagePopup(true)
                       }}
-                      className="p-1 hover:bg-muted rounded"
-                      title="계좌 복사"
                     >
-                      <Copy className="w-3 h-3 text-muted-foreground" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      관리
+                    </Button>
+                  </td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap">
+                    <span className={`px-2 py-0.5 rounded text-xs ${getAttendanceStyle(attendanceStatus)}`}>
+                      {getAttendanceLabel(attendanceStatus)}
+                    </span>
+                  </td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap text-xs">{member.equipment as string}</td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap">{member.tonnage as string}</td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap text-xs">{member.garage as string}</td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap">
+                    <a href={`tel:${member.phone}`} className="text-primary hover:underline">
+                      {member.phone as string}
+                    </a>
+                  </td>
+                  <td className="py-3 px-2 text-center whitespace-nowrap">
+                    <div className="flex items-center justify-center gap-1">
+                      <span className="text-xs">{member.account as string}</span>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(member.account as string)
+                          alert("계좌정보가 복사되었습니다.")
+                        }}
+                        className="p-1 hover:bg-muted rounded"
+                        title="계좌 복사"
+                      >
+                        <Copy className="w-3 h-3 text-muted-foreground" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -253,9 +258,10 @@ export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
                     <Button
                       variant="outline"
                       className="w-full justify-start bg-transparent"
-                      onClick={() => {
+                      onClick={async () => {
                         const newRole = isManager ? "member" : "manager"
-                        updateMemberRole(group.id, selectedMemberId, newRole)
+                        await updateMember(group.id, selectedMemberId, { role: newRole })
+                        mutate()
                         if (isManager) {
                           alert(`${selectedMemberNick} 님의 운영자 지정이 철회되었습니다.`)
                         } else {
@@ -274,13 +280,14 @@ export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
                 <Button
                   variant="outline"
                   className="w-full justify-start text-red-500 hover:text-red-600 hover:bg-red-50 bg-transparent"
-                  onClick={() => {
+                  onClick={async () => {
                     if (
                       confirm(
                         `${selectedMemberNick} 님을 모임방에서 강퇴하시겠습니까?\n\n강퇴된 회원은 장비고 전체 회원으로는 유지되지만, 이 모임방에는 다시 승인을 받아야 가입할 수 있습니다.`
                       )
                     ) {
-                      removeMember(group.id, selectedMemberId)
+                      await removeMember(group.id, selectedMemberId)
+                      mutate()
                       alert(`${selectedMemberNick} 님이 모임방에서 강퇴되었습니다.`)
                       setShowManagePopup(false)
                       setSelectedMemberId(null)

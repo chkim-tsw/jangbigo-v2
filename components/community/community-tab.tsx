@@ -1,7 +1,8 @@
 "use client"
 
 import React from "react"
-import { useGroupStore, type Group } from "@/lib/group-store"
+import { useMyGroups, usePublicGroups } from "@/hooks/use-groups"
+interface Group { id: string; name: string; logoType: string | null; logoValue: string | null; description: string | null; isPublic: boolean; isRecruiting: boolean; equipment: string | null; leaderId: string; leaderName: string; memberCount: number; maxMembers: number; createdAt: string; members?: { memberId: string; role: string }[]; joinCondition?: string; useAttendance?: boolean; useLocation?: boolean }
 import { GroupList } from "./group-list"
 import { GroupCreate } from "./group-create"
 import { GroupDetail } from "./group-detail"
@@ -36,7 +37,10 @@ export function CommunityTab() {
   const [locationEnabled, setLocationEnabled] = React.useState<Record<string, boolean>>({ "group-seed-test1": true })
   const [joinRequestTarget, setJoinRequestTarget] = React.useState<Group | null>(null)
 
-  const getGroupById = useGroupStore((s) => s.getGroupById)
+  const { groups: myGroups } = useMyGroups()
+  const { groups: publicGroups } = usePublicGroups()
+
+  const getGroupById = (id: string) => [...myGroups, ...publicGroups].find((g) => g.id === id) ?? null
 
   const currentView = viewStack[viewStack.length - 1]
 

@@ -3,7 +3,9 @@
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Plus, ChevronRight } from "lucide-react"
-import { useGroupStore, DEFAULT_GROUP_LOGOS, type Group } from "@/lib/group-store"
+import { useMyGroups, usePublicGroups } from "@/hooks/use-groups"
+interface Group { id: string; name: string; logoType: string | null; logoValue: string | null; description: string | null; isPublic: boolean; isRecruiting: boolean; equipment: string | null; leaderId: string; leaderName: string; memberCount: number; maxMembers: number; createdAt: string; members?: { memberId: string; role: string }[]; joinCondition?: string; region?: string | null; joinFee?: string | null; monthlyFee?: string | null }
+const DEFAULT_GROUP_LOGOS = ["/images/group-logos/logo-01.jpg", "/images/group-logos/logo-02.jpg", "/images/group-logos/logo-03.jpg", "/images/group-logos/logo-04.jpg", "/images/group-logos/logo-05.jpg", "/images/group-logos/logo-06.jpg", "/images/group-logos/logo-07.jpg"]
 import { useAuthStore } from "@/lib/auth-store"
 
 interface GroupListProps {
@@ -15,7 +17,7 @@ interface GroupListProps {
 
 function GroupAvatar({ group }: { group: Group }) {
   if (group.logoType === "default") {
-    const idx = Number.parseInt(group.logoValue) || 0
+    const idx = Number.parseInt(group.logoValue || "0") || 0
     const src = DEFAULT_GROUP_LOGOS[idx]
     if (src) {
       return (
@@ -48,13 +50,16 @@ function GroupAvatar({ group }: { group: Group }) {
 export { GroupAvatar }
 
 export function GroupList({ onCreateGroup, onOpenGroupDetail, onOpenSettings, onOpenJoinRequest }: GroupListProps) {
-  const { myGroups, publicGroups } = useGroupStore()
+  const { groups: myGroupsRaw } = useMyGroups()
+  const { groups: publicGroupsRaw } = usePublicGroups()
+  const myGroups = myGroupsRaw as unknown as Group[]
+  const publicGroups = publicGroupsRaw as unknown as Group[]
   const user = useAuthStore((s) => s.user)
 
   // 로그인한 유저가 방장이거나 멤버인 모임방 필터링
   // myGroups에 있는 그룹은 현재 사용자가 가입한(또는 개설한) 모임방이므로 모두 표시
   const filteredMyGroups = myGroups.filter((g) =>
-    g.leaderId === user?.id || g.members?.some((m) => m.memberId === user?.id)
+    g.leaderId === user?.id || g.members?.some((m: { memberId: string }) => m.memberId === user?.id)
   )
   // myGroups에 있지만 filteredMyGroups에 없는 그룹(다른 사용자가 개설했지만 같은 기기에서 생성된 그룹)
   // 전체 모임방에서는 보이도록 함
@@ -136,7 +141,7 @@ export function GroupList({ onCreateGroup, onOpenGroupDetail, onOpenSettings, on
                   <span className="text-xs text-muted-foreground">
                     가입비: {group.joinFee || "없음"} | 월회비: {group.monthlyFee || "없음"}
                   </span>
-                  {group.isRecruiting && group.leaderId !== user?.id && !group.members?.some((m) => m.memberId === user?.id) && (
+                  {group.isRecruiting && group.leaderId !== user?.id && !group.members?.some((m: { memberId: string }) => m.memberId === user?.id) && (
                     <Button size="sm" onClick={(e) => { e.stopPropagation(); onOpenJoinRequest(group) }}>
                       가입하기
                     </Button>

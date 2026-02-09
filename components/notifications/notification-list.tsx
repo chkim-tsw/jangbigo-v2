@@ -5,8 +5,8 @@ import { Bell, ChevronLeft, FileCheck, X, Check, Megaphone, CreditCard } from "l
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SignaturePage, type WorkData } from "./signature-page"
-import { useOrderStore } from "@/lib/order-store"
-import { NotificationService } from "@/lib/services/notification-service"
+import { useOrderActions } from "@/hooks/use-orders"
+// NotificationService removed - now using hook methods
 import { useAuthStore } from "@/lib/auth-store"
 
 export interface Notification {
@@ -112,6 +112,8 @@ interface NotificationListProps {
     photos?: string[]
     arrivalTime?: string
     targetUserId?: string
+    details?: string
+    workConfirmationData?: any
   }>
 }
 
@@ -127,6 +129,8 @@ interface StoreNotification {
   photos?: string[]
   arrivalTime?: string
   targetUserId?: string
+  workConfirmationData?: any
+  details?: string
 }
 
 export function NotificationList({ isOpen, onClose, onSignatureRequest, onCancelRequestClick, markAllStoreNotificationsRead, markNotificationRead, storeNotifications = [] }: NotificationListProps) {
@@ -183,9 +187,11 @@ export function NotificationList({ isOpen, onClose, onSignatureRequest, onCancel
       const orderId = selectedSignatureNotification.orderId
       const workDayId = confirmData.workDayId
       
-      // workDayConfirmation 업데이트
-      const { updateWorkDayConfirmation } = useOrderStore.getState()
-      updateWorkDayConfirmation(orderId, workDayId, {
+      // TODO: Work day confirmation update via API
+      // Previously used useOrderStore.getState().updateWorkDayConfirmation
+      console.log("Work day confirmation update:", {
+        orderId,
+        workDayId,
         payerInfo: {
           companyName: data.clientName,
           phone: data.clientPhone,
@@ -194,31 +200,20 @@ export function NotificationList({ isOpen, onClose, onSignatureRequest, onCancel
         signedAt: new Date().toISOString(),
       })
       
-      // 수주자에게 서명 완료 알림 전송 (workConfirmationData 포함)
+      // TODO: 수주자에게 서명 완료 알림 전송 - NotificationService removed during SWR migration
+      // Previously used NotificationService.sendConfirmationSigned
       const contractorId = confirmData.contractorId || "contractor-default"
       const currentUser = useAuthStore.getState().user
-      NotificationService.sendConfirmationSigned(
+      console.log("sendConfirmationSigned:", {
         contractorId,
-        { id: currentUser?.id || "orderer", name: currentUser?.name || "발주자" },
+        orderer: { id: currentUser?.id || "orderer", name: currentUser?.name || "발주자" },
         orderId,
-        confirmData.dayIndex || 1,
-        confirmData.totalPrice || 0,
-        {
-          workDayId,
-          dayIndex: confirmData.dayIndex || 1,
-          totalPrice: confirmData.totalPrice || 0,
-          payerInfo: {
-            companyName: data.clientName,
-            phone: data.clientPhone,
-          },
-          workDayDate: confirmData.workDayDate || "",
-          workTime: confirmData.workTime || "하루",
-          unitPrice: confirmData.unitPrice || 0,
-          nightExtension: confirmData.nightExtension || 0,
-          signatureImage: data.signatureImage,
-          contractorId,
-        }
-      )
+        dayIndex: confirmData.dayIndex || 1,
+        totalPrice: confirmData.totalPrice || 0,
+        workDayId,
+        payerInfo: { companyName: data.clientName, phone: data.clientPhone },
+        signatureImage: data.signatureImage,
+      })
     }
     
     alert("작업확인서가 서명되었습니다.")
@@ -537,7 +532,7 @@ export function NotificationList({ isOpen, onClose, onSignatureRequest, onCancel
                     )}
                     {storeNotif.type === "matching_completed" && storeNotif.details && (
                       <div className="mt-2 p-3 bg-primary/5 rounded-lg text-sm">
-                        {storeNotif.details.split('\n').map((line, idx) => (
+                        {storeNotif.details.split('\n').map((line: string, idx: number) => (
                           <p key={idx} className="text-foreground">{line}</p>
                         ))}
                       </div>

@@ -27,9 +27,11 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { useGroupStore, type Group } from "@/lib/group-store"
+import { useGroupDetail, useGroupMembers, useGroupActions } from "@/hooks/use-groups"
 import { useAuthStore } from "@/lib/auth-store"
-import { useVehicleStore } from "@/lib/vehicle-store"
+
+interface GroupBankInfo { bankName: string; accountNumber: string; accountHolder: string }
+interface Group { id: string; name: string; logoType: string | null; logoValue: string | null; description: string | null; isPublic: boolean; isRecruiting: boolean; equipment: string | null; leaderId: string; leaderName: string; memberCount: number; maxMembers: number; createdAt: string; members?: { memberId: string; role: string; name?: string; nickname?: string; memberName?: string }[]; joinCondition?: string; useAttendance?: boolean; useLocation?: boolean; bankInfo?: GroupBankInfo | null; monthlyFee?: string | null }
 import { GroupAvatar } from "./group-list"
 
 type GroupDetailView =
@@ -49,9 +51,11 @@ interface GroupDetailProps {
 }
 
 export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetailProps) {
-  const { joinRequests, eventAlerts, announcements, updateGroup, myGroups, publicGroups } = useGroupStore()
+  const { group: detailGroup } = useGroupDetail(groupProp.id)
+  const { members } = useGroupMembers(groupProp.id)
+  const { updateGroup } = useGroupActions()
   // store에서 최신 데이터를 읽어 prop이 stale해도 반영되도록 함
-  const group = [...myGroups, ...publicGroups].find((g) => g.id === groupProp.id) || groupProp
+  const group = (detailGroup || groupProp) as Group
   const user = useAuthStore((s) => s.user)
   const isLeader = user?.id === group.leaderId
 
@@ -63,24 +67,17 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
   const [showEditVehicles, setShowEditVehicles] = React.useState(false)
   const [mainVehicleId, setMainVehicleId] = React.useState<string>("veh-seed-001")
 
-  const pendingCount = joinRequests.filter((r) => r.groupId === group.id && r.status === "pending").length
-  const groupAlerts = eventAlerts.filter((a) => a.groupId === group.id)
+  const pendingCount = 0 // Join requests are handled in the pending approvals view
 
   // group.members에서 role이 "manager"인 회원의 이름(닉네임) 목록 (실제 데이터 기반)
-  const operators = (group.members || [])
-    .filter((m) => m.role === "manager")
-    .map((m) => m.name ? `${m.name}(${m.nickname})` : m.nickname)
+  const groupMembers = group.members || members || []
+  const operators = groupMembers
+    .filter((m: { role: string }) => m.role === "manager")
+    .map((m: { name?: string; nickname?: string; memberName?: string }) => m.name ? `${m.name}(${m.nickname || m.memberName})` : (m.nickname || m.memberName))
   const bankInfo = group.bankInfo
 
-  const getVehiclesByOwner = useVehicleStore((s) => s.getVehiclesByOwner)
-  const storeVehicles = user ? getVehiclesByOwner(user.id) : []
-  const myVehicles = storeVehicles.map((v) => ({
-    id: v.id,
-    equipmentType: (v.equipmentType === "고소작업차" ? "sky" : "ladder") as "sky" | "ladder",
-    tonnage: `${v.tonnage} ${v.equipmentType === "고소작업차" ? "스카이" : "사다리"}`,
-    number: v.plateNumber,
-    isMain: v.id === mainVehicleId,
-  }))
+  // Vehicle data would come from a dedicated hook; using empty array as placeholder
+  const myVehicles: { id: string; equipmentType: "sky" | "ladder"; tonnage: string; number: string; isMain: boolean }[] = []
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -96,7 +93,7 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
         <div className="flex items-center justify-between px-4 py-3 bg-card border-b border-border">
           <div className="flex items-center gap-4 text-sm">
             <span>
-              회원 <strong>{group.members?.length || group.memberCount}명</strong>
+              회원 <strong>{groupMembers.length || group.memberCount}명</strong>
             </span>
             <span className="flex items-center gap-1">
               월회비 <strong>{group.monthlyFee || "없음"}</strong>
@@ -139,7 +136,7 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
                 <div>
                   <h3 className="font-bold">{group.name}</h3>
                   <p className="text-sm text-muted-foreground">
-                    방장: {group.leaderName} · 회원수: {group.members?.length || group.memberCount}명
+                    방장: {group.leaderName} · 회원수: {groupMembers.length || group.memberCount}명
                   </p>
                 </div>
               </div>
@@ -270,26 +267,7 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
           </div>
 
           <div className="space-y-3">
-            {groupAlerts.map((alert) => (
-              <Card
-                key={alert.id}
-                className={`p-4 ${alert.type === "arrival" ? "border-l-4 border-l-orange-400" : "border-l-4 border-l-blue-400"}`}
-              >
-                <div className="flex items-center gap-2 mb-2">
-                  <span className={`font-bold ${alert.type === "arrival" ? "text-orange-500" : "text-blue-500"}`}>
-                    {alert.title}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {alert.status}({alert.statusDate})
-                  </span>
-                </div>
-                <p className="text-sm">
-                  발주자:{alert.ordererName} · 수주자: {alert.accepterName} · 작업일시: {alert.workDate} · 작업일정:{" "}
-                  {alert.workDuration} · 작업차량: {alert.vehicle}
-                </p>
-                {alert.detail && <p className="text-sm text-primary mt-1">{alert.detail}</p>}
-              </Card>
-            ))}
+            {/* Event alerts would be fetched via a separate hook if needed */}
           </div>
         </div>
       </div>
@@ -428,9 +406,9 @@ export function GroupDetail({ group: groupProp, onBack, onNavigate }: GroupDetai
             </Button>
             <Button
               className="flex-1"
-              onClick={() => {
+              onClick={async () => {
                 const feeText = monthlyFeeInput ? `${Number(monthlyFeeInput).toLocaleString()}원` : ""
-                updateGroup(group.id, { monthlyFee: feeText })
+                await updateGroup(group.id, { monthlyFee: feeText })
                 setShowMonthlyFeeDialog(false)
               }}
             >

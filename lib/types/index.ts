@@ -78,9 +78,9 @@ export type {
 
 // 발주 타입 (기존)
 export type {
-  Order,
+  BaseOrder,
   OrderStatus,
   OrderType,
-  MultiDaySchedule,
   RegisteredOrder,
+  MyOrder,
 } from "./order"

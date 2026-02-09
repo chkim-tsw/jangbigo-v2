@@ -60,7 +60,7 @@ export function getAllStraightLengths(): string[] {
  */
 export function getTonnageForLength(length: string): string | null {
   for (const d of skyTonnageData) {
-    if (d.lengths.includes(length)) return d.ton
+    if ((d.lengths as readonly string[]).includes(length)) return d.ton
   }
   if (skyArticulatedData.lengths.includes(length as typeof skyArticulatedData.lengths[number])) {
     return "굴절"

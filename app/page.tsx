@@ -11,8 +11,7 @@ import { Button } from "@/components/ui/button"
 import { X } from "lucide-react"
 import { showLoadingFor } from "@/lib/loading-store"
 import { useAuthStore } from "@/lib/auth-store"
-import { useOrderStore } from "@/lib/order-store"
-import { useCashStore } from "@/lib/cash-store"
+import { useCashBalance } from "@/hooks/use-cash"
 import { useGpsTracker } from "@/hooks/use-gps-tracker"
 
 type TabType = "home" | "schedule" | "order" | "community" | "profile"
@@ -59,22 +58,22 @@ function LeaveConfirmModal({
             임시저장 하시겠습니까?
           </p>
           <div className="flex flex-col gap-2">
-            <Button 
-              className="w-full h-12 text-base font-semibold rounded-xl" 
+            <Button
+              className="w-full h-12 text-base font-semibold rounded-xl"
               onClick={onSaveAndLeave}
             >
               임시저장 후 이동
             </Button>
-            <Button 
-              variant="outline" 
-              className="w-full h-12 text-base font-semibold rounded-xl bg-transparent" 
+            <Button
+              variant="outline"
+              className="w-full h-12 text-base font-semibold rounded-xl bg-transparent"
               onClick={onLeaveWithoutSave}
             >
               저장하지 않고 이동
             </Button>
-            <Button 
-              variant="ghost" 
-              className="w-full h-10 text-sm text-muted-foreground" 
+            <Button
+              variant="ghost"
+              className="w-full h-10 text-sm text-muted-foreground"
               onClick={onClose}
             >
               계속 작성하기
@@ -87,6 +86,11 @@ function LeaveConfirmModal({
 }
 
 export default function App() {
+  // 앱 마운트 시 auth 상태 복원
+  useEffect(() => {
+    useAuthStore.getState().initializeFromToken()
+  }, [])
+
   // 백그라운드 GPS 트래킹 (앱 시작 시 위치 조회 & 저장)
   useGpsTracker()
 
@@ -100,20 +104,7 @@ export default function App() {
   const [showLoginRequired, setShowLoginRequired] = useState(false)
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn)
   const authUser = useAuthStore((state) => state.user)
-  const syncCashFromStore = useOrderStore((state) => state.syncCashFromStore)
-  const initializeUserCash = useCashStore((state) => state.initializeUserCash)
-  const userCash = useCashStore((state) => state.userCash)
-  
-  // 로그인한 사용자의 캐시 스토어 초기화
-  useEffect(() => {
-    if (isLoggedIn && authUser) {
-      // 현재 캐시가 없거나, 다른 사용자의 캐시인 경우 재초기화
-      if (!userCash || userCash.userId !== authUser.id) {
-        initializeUserCash(authUser.id)
-      }
-      syncCashFromStore()
-    }
-  }, [isLoggedIn, authUser, userCash, initializeUserCash, syncCashFromStore])
+  const { balance } = useCashBalance()
 
   // sessionStorage의 orderInProgress 변화를 감지하여 상태 동기화
   useEffect(() => {
@@ -122,14 +113,14 @@ export default function App() {
       setIsOrderInProgress(inProgress)
     }
     checkProgress()
-    
+
     // storage 이벤트 및 커스텀 이벤트로 동기화
     const handleStorageChange = () => checkProgress()
     window.addEventListener("orderProgressChanged", handleStorageChange)
-    
+
     // 주기적 체크 (sessionStorage는 storage 이벤트를 발생시키지 않으므로)
     const interval = setInterval(checkProgress, 500)
-    
+
     return () => {
       window.removeEventListener("orderProgressChanged", handleStorageChange)
       clearInterval(interval)
@@ -146,19 +137,19 @@ export default function App() {
       setShowLoginRequired(true)
       return
     }
-    
+
     // 발주 탭에서 다른 탭으로 이동할 때 체크
     if (activeTab === "order" && tab !== "order") {
       // 작성 중인 내용이 있는지 확인 (localStorage 체크)
       const hasOrderInProgress = checkOrderInProgress()
-      
+
       if (hasOrderInProgress) {
         setPendingTab(tab)
         setShowLeaveConfirm(true)
         return
       }
     }
-    
+
     // 발주 진행 중일 때 발주하기 탭을 다시 누르면 무시 (새 발주로 초기화 방지)
     if (activeTab === "order" && tab === "order") {
       const hasOrderInProgress = checkOrderInProgress()
@@ -166,7 +157,7 @@ export default function App() {
         return // 발주 진행 중이면 클릭 무시
       }
     }
-    
+
     // 탭 전환 시 로딩 표시
     if (activeTab !== tab) {
       showLoadingFor(300)
@@ -185,7 +176,7 @@ export default function App() {
     // 현재 발주 데이터를 임시저장
     // OrderTab에서 saveDraft 이벤트 트리거
     window.dispatchEvent(new CustomEvent("saveDraftAndLeave"))
-    
+
     setShowLeaveConfirm(false)
     sessionStorage.removeItem("orderInProgress")
     setIsOrderInProgress(false)
@@ -220,15 +211,15 @@ export default function App() {
     <div className="min-h-screen bg-background max-w-lg mx-auto relative">
       <main className="h-screen overflow-hidden">
         {activeTab === "home" && (
-          <HomeTab 
-            key={`home-${resetKey}`} 
-            onNavigate={handleNavigate} 
+          <HomeTab
+            key={`home-${resetKey}`}
+            onNavigate={handleNavigate}
           />
         )}
         {activeTab === "schedule" && (
-          <ScheduleTab 
-            key={`schedule-${resetKey}`} 
-            onDetailViewChange={setHideGNB} 
+          <ScheduleTab
+            key={`schedule-${resetKey}`}
+            onDetailViewChange={setHideGNB}
             onNavigateToCharge={() => {
               setActiveTab("profile")
               // ProfileTab에서 충전 화면을 열도록 이벤트 전달
@@ -244,14 +235,14 @@ export default function App() {
       </main>
 
       {!hideGNB && (
-        <BottomNavigation 
-          activeTab={activeTab} 
-          onTabChange={handleTabChange} 
+        <BottomNavigation
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
           onResetTab={handleResetTab}
           disabledTabs={isOrderInProgress && activeTab === "order" ? ["order"] : []}
         />
       )}
-      
+
       <LeaveConfirmModal
         open={showLeaveConfirm}
         onClose={() => {
@@ -261,7 +252,7 @@ export default function App() {
         onSaveAndLeave={handleSaveAndLeave}
         onLeaveWithoutSave={handleLeaveWithoutSave}
       />
-      
+
       {/* 로그인 필요 모달 */}
       {showLoginRequired && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">

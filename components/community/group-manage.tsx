@@ -6,7 +6,9 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { ChevronLeft, Upload, ImageIcon } from "lucide-react"
-import { useGroupStore, DEFAULT_GROUP_LOGOS, type Group } from "@/lib/group-store"
+import { useGroupDetail, useGroupActions, useGroupMembers } from "@/hooks/use-groups"
+interface Group { id: string; name: string; logoType: string | null; logoValue: string | null; description: string | null; isPublic: boolean; isRecruiting: boolean; equipment: string | null; leaderId: string; leaderName: string; memberCount: number; maxMembers: number; createdAt: string; bankInfo?: unknown; joinCondition?: string; rankingCriteria?: string | null; region?: string | null }
+const DEFAULT_GROUP_LOGOS = ["/images/group-logos/logo-01.jpg", "/images/group-logos/logo-02.jpg", "/images/group-logos/logo-03.jpg", "/images/group-logos/logo-04.jpg", "/images/group-logos/logo-05.jpg", "/images/group-logos/logo-06.jpg", "/images/group-logos/logo-07.jpg"]
 
 interface GroupManageProps {
   group: Group
@@ -14,7 +16,7 @@ interface GroupManageProps {
 }
 
 export function GroupManage({ group, onBack }: GroupManageProps) {
-  const updateGroup = useGroupStore((s) => s.updateGroup)
+  const { updateGroup } = useGroupActions()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const [data, setData] = React.useState({
@@ -24,10 +26,10 @@ export function GroupManage({ group, onBack }: GroupManageProps) {
     isPublic: group.isPublic,
     equipment: group.equipment,
     isRecruiting: group.isRecruiting,
-    rankingCriteria: group.rankingCriteria,
-    joinCondition: group.joinCondition,
-    region: group.region,
-    description: group.description,
+    rankingCriteria: group.rankingCriteria || null,
+    joinCondition: group.joinCondition || "",
+    region: group.region || "",
+    description: group.description || "",
   })
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -45,12 +47,12 @@ export function GroupManage({ group, onBack }: GroupManageProps) {
     reader.readAsDataURL(file)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!data.name.trim()) {
       alert("모임방 이름을 입력해주세요.")
       return
     }
-    updateGroup(group.id, data)
+    await updateGroup(group.id, data)
     alert("모임방 정보가 저장되었습니다.")
     onBack()
   }

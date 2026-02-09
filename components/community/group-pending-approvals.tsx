@@ -4,7 +4,8 @@ import React from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { ChevronLeft, UserPlus } from "lucide-react"
-import { useGroupStore, type Group } from "@/lib/group-store"
+import { useGroupJoinRequests, useGroupActions } from "@/hooks/use-groups"
+interface Group { id: string; name: string }
 
 interface GroupPendingApprovalsProps {
   group: Group
@@ -12,9 +13,10 @@ interface GroupPendingApprovalsProps {
 }
 
 export function GroupPendingApprovals({ group, onBack }: GroupPendingApprovalsProps) {
-  const { joinRequests, approveJoinRequest, rejectJoinRequest } = useGroupStore()
+  const { joinRequests, mutate } = useGroupJoinRequests(group.id)
+  const { processJoinRequest } = useGroupActions()
 
-  const pendingRequests = joinRequests.filter((r) => r.groupId === group.id && r.status === "pending")
+  const pendingRequests = joinRequests.filter((r) => r.status === "pending")
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -42,8 +44,8 @@ export function GroupPendingApprovals({ group, onBack }: GroupPendingApprovalsPr
               <Card key={request.id} className="p-4">
                 <div className="flex items-start justify-between mb-3">
                   <div>
-                    <p className="font-semibold">{request.applicantName}</p>
-                    <p className="text-sm text-muted-foreground">{request.applicantPhone}</p>
+                    <p className="font-semibold">{request.memberName}</p>
+                    <p className="text-sm text-muted-foreground">{request.phone}</p>
                   </div>
                   <span className="text-xs text-muted-foreground">
                     {new Date(request.createdAt).toLocaleDateString("ko-KR")}
@@ -51,14 +53,6 @@ export function GroupPendingApprovals({ group, onBack }: GroupPendingApprovalsPr
                 </div>
 
                 <div className="space-y-1.5 mb-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">보유장비</span>
-                    <span>{request.equipment}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">톤수</span>
-                    <span>{request.tonnage}</span>
-                  </div>
                   {request.message && (
                     <div className="text-sm mt-2 p-2 bg-muted/50 rounded">
                       <span className="text-muted-foreground">가입 인사: </span>
@@ -71,18 +65,20 @@ export function GroupPendingApprovals({ group, onBack }: GroupPendingApprovalsPr
                   <Button
                     variant="outline"
                     className="flex-1 bg-transparent"
-                    onClick={() => {
-                      rejectJoinRequest(request.id)
-                      alert(`${request.applicantName}님의 가입 신청이 거절되었습니다.`)
+                    onClick={async () => {
+                      await processJoinRequest(group.id, request.id, "reject")
+                      mutate()
+                      alert(`${request.memberName}님의 가입 신청이 거절되었습니다.`)
                     }}
                   >
                     거절
                   </Button>
                   <Button
                     className="flex-1"
-                    onClick={() => {
-                      approveJoinRequest(request.id)
-                      alert(`${request.applicantName}님의 가입이 승인되었습니다.`)
+                    onClick={async () => {
+                      await processJoinRequest(group.id, request.id, "approve")
+                      mutate()
+                      alert(`${request.memberName}님의 가입이 승인되었습니다.`)
                     }}
                   >
                     승인

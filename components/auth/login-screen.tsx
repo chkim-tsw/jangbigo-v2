@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react"
 import { ChevronLeft, X, Shield, CheckCircle2, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { useAuthStore } from "@/lib/auth-store"
+import { useAuthStore, getKakaoAuthUrl, getNaverAuthUrl } from "@/lib/auth-store"
 
 interface LoginScreenProps {
   onClose: () => void
@@ -16,18 +16,17 @@ interface LoginScreenProps {
 type LoginStep = "sns" | "phone_input" | "code_verify" | "complete"
 
 export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: LoginScreenProps) {
-  const { 
-    isLoading, 
+  const {
+    isLoading,
     needsPhoneVerification,
     pendingSnsAuth,
-    loginWithSns, 
     completePhoneVerification,
     cancelPhoneVerification,
   } = useAuthStore()
-  
+
   const [step, setStep] = useState<LoginStep>("sns")
   const [error, setError] = useState<string | null>(null)
-  
+
   // 전화번호 인증 상태
   const [phoneNumber, setPhoneNumber] = useState("")
   const [userName, setUserName] = useState("")
@@ -35,7 +34,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
   const [sentCode, setSentCode] = useState("")
   const [codeTimer, setCodeTimer] = useState(0)
   const [isVerifying, setIsVerifying] = useState(false)
-  
+
   // 결과 상태
   const [resultType, setResultType] = useState<"linked" | "created" | null>(null)
 
@@ -43,8 +42,8 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
   useEffect(() => {
     if (needsPhoneVerification && pendingSnsAuth) {
       setStep("phone_input")
-      if (pendingSnsAuth.snsName && pendingSnsAuth.snsName !== "카카오사용자" && pendingSnsAuth.snsName !== "네이버사용자") {
-        setUserName(pendingSnsAuth.snsName)
+      if (pendingSnsAuth.name && pendingSnsAuth.name !== "카카오사용자" && pendingSnsAuth.name !== "네이버사용자") {
+        setUserName(pendingSnsAuth.name)
       }
     }
   }, [needsPhoneVerification, pendingSnsAuth])
@@ -64,21 +63,18 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
     return () => clearInterval(interval)
   }, [codeTimer])
 
-  // SNS 로그인 처리
-  const handleSnsLogin = useCallback(async (provider: "kakao" | "naver") => {
+  // SNS 로그인 처리 - now redirects to OAuth provider URL
+  // The actual loginWithSns(provider, code, redirectUri) call happens in the OAuth callback page
+  const handleSnsLogin = useCallback((provider: "kakao" | "naver") => {
     try {
       setError(null)
-      const result = await loginWithSns(provider)
-      
-      if (result === "logged_in") {
-        // 이미 연결된 계정 -> 바로 로그인 성공
-        onLoginSuccess()
-      }
-      // "need_phone_verify" -> useEffect에서 step 전환
+      const authUrl = provider === "kakao" ? getKakaoAuthUrl() : getNaverAuthUrl()
+      // Redirect to OAuth provider - the callback page will handle loginWithSns
+      window.location.href = authUrl
     } catch {
       setError(`${provider === "kakao" ? "카카오" : "네이버"} 로그인에 실패했습니다.`)
     }
-  }, [loginWithSns, onLoginSuccess])
+  }, [])
 
   // 전화번호 포맷팅
   const formatPhoneNumber = (value: string) => {
@@ -95,33 +91,38 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
       setError("올바른 전화번호를 입력해주세요.")
       return
     }
-    
+
     // 6자리 인증번호 생성 (시뮬레이션)
     const code = String(Math.floor(100000 + Math.random() * 900000))
     setSentCode(code)
     setCodeTimer(180) // 3분
     setError(null)
     setStep("code_verify")
-    
+
     // 개발용: 콘솔에 인증번호 출력
     console.log(`[v0] 인증번호: ${code} (전화번호: ${phoneNumber})`)
   }
 
   // 인증번호 확인
-  const handleVerifyCode = () => {
+  const handleVerifyCode = async () => {
     if (verificationCode !== sentCode) {
       setError("인증번호가 일치하지 않습니다.")
       return
     }
-    
+
     setIsVerifying(true)
     setError(null)
-    
-    // 전화번호 인증 완료 -> 회원 연결 또는 생성
-    const result = completePhoneVerification(phoneNumber, userName || undefined)
-    setResultType(result)
-    setStep("complete")
-    setIsVerifying(false)
+
+    try {
+      // 전화번호 인증 완료 -> 회원 연결 또는 생성 (now async)
+      const result = await completePhoneVerification(phoneNumber, userName || undefined)
+      setResultType(result)
+      setStep("complete")
+    } catch {
+      setError("전화번호 인증에 실패했습니다.")
+    } finally {
+      setIsVerifying(false)
+    }
   }
 
   // 뒤로 가기
@@ -146,8 +147,8 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
     onLoginSuccess()
   }
 
-  const timerText = codeTimer > 0 
-    ? `${Math.floor(codeTimer / 60)}:${String(codeTimer % 60).padStart(2, "0")}` 
+  const timerText = codeTimer > 0
+    ? `${Math.floor(codeTimer / 60)}:${String(codeTimer % 60).padStart(2, "0")}`
     : "만료됨"
 
   return (
@@ -286,7 +287,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
           </div>
 
           <div className="shrink-0 p-6 pt-3 pb-[max(env(safe-area-inset-bottom),24px)] border-t border-border">
-            <Button 
+            <Button
               className="w-full h-14 text-base rounded-xl"
               onClick={handleSendCode}
               disabled={phoneNumber.replace(/[^0-9]/g, "").length < 10}
@@ -306,7 +307,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
               <span className="font-medium text-foreground">{phoneNumber}</span>
               {' '}으로 발송된 6자리 인증번호를 입력해주세요.
             </p>
-            
+
             {/* 개발용 인증번호 표시 */}
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
               <p className="text-xs text-amber-700">
@@ -333,7 +334,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
 
             {error && <p className="text-destructive text-sm mt-3">{error}</p>}
 
-            <button 
+            <button
               className="text-sm text-primary underline mt-4 self-start"
               onClick={handleSendCode}
               disabled={codeTimer > 150}
@@ -343,7 +344,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
           </div>
 
           <div className="shrink-0 p-6 pt-3 pb-[max(env(safe-area-inset-bottom),24px)] border-t border-border">
-            <Button 
+            <Button
               className="w-full h-14 text-base rounded-xl"
               onClick={handleVerifyCode}
               disabled={verificationCode.length !== 6 || codeTimer <= 0 || isVerifying}
@@ -361,12 +362,12 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
             <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mb-6">
               <CheckCircle2 className="w-9 h-9 text-green-600" />
             </div>
-            
+
             <h3 className="text-xl font-bold mb-2">
               {resultType === "linked" ? "기존 계정 연결 완료" : "회원가입 완료"}
             </h3>
             <p className="text-sm text-muted-foreground text-center mb-2">
-              {resultType === "linked" 
+              {resultType === "linked"
                 ? `${pendingSnsAuth?.provider === "kakao" ? "카카오" : "네이버"} 계정이 기존 회원 정보에 연결되었습니다.`
                 : "새 회원으로 가입이 완료되었습니다."
               }
@@ -374,7 +375,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
             <p className="text-sm text-muted-foreground text-center">
               {phoneNumber}
             </p>
-            
+
             {resultType === "linked" && (
               <div className="bg-primary/5 rounded-xl p-4 mt-4 w-full max-w-xs text-center">
                 <p className="text-xs text-muted-foreground">
@@ -386,7 +387,7 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
           </div>
 
           <div className="shrink-0 p-6 pt-3 pb-[max(env(safe-area-inset-bottom),24px)] border-t border-border">
-            <Button 
+            <Button
               className="w-full h-14 text-base rounded-xl"
               onClick={handleComplete}
             >

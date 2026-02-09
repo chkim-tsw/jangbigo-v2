@@ -4,8 +4,15 @@ import React from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { ChevronLeft, X } from "lucide-react"
-import { useGroupStore, ATTENDANCE_OPTIONS } from "@/lib/group-store"
+import { useMyGroups, useGroupActions } from "@/hooks/use-groups"
 import { useAuthStore } from "@/lib/auth-store"
+
+const ATTENDANCE_OPTIONS = [
+  { value: "available", label: "출근 가능" },
+  { value: "unavailable", label: "출근 불가" },
+  { value: "half_day", label: "반차" },
+  { value: "vacation", label: "휴가" },
+]
 
 interface GroupSettingsSheetProps {
   onBack: () => void
@@ -22,10 +29,11 @@ export function GroupSettingsSheet({
   locationEnabled,
   setLocationEnabled,
 }: GroupSettingsSheetProps) {
-  const { myGroups: allMyGroups } = useGroupStore()
+  const { groups: allMyGroups } = useMyGroups()
+  const { updateAttendance } = useGroupActions()
   const user = useAuthStore((s) => s.user)
   const myGroups = allMyGroups.filter((g) =>
-    g.leaderId === user?.id || g.members?.some((m) => m.memberId === user?.id)
+    g.leaderId === user?.id
   )
 
   const [settingsTab, setSettingsTab] = React.useState<"attendance" | "location">("attendance")
@@ -35,17 +43,18 @@ export function GroupSettingsSheet({
   const [sentGroups, setSentGroups] = React.useState<string[]>([])
   const [selectedOption, setSelectedOption] = React.useState("")
 
-  const attendanceGroups = myGroups.filter((g) => g.useAttendance)
+  const attendanceGroups = myGroups
 
   const now = new Date()
   const currentHour = now.getHours()
   const isLocationTimeAllowed = currentHour >= 8 && currentHour < 15
 
-  const handleSendAttendance = (groupIds: string[]) => {
+  const handleSendAttendance = async (groupIds: string[]) => {
     const newStatus = { ...attendanceStatus }
-    groupIds.forEach((id) => {
+    for (const id of groupIds) {
       newStatus[id] = selectedOption
-    })
+      await updateAttendance(id, selectedOption)
+    }
     setAttendanceStatus(newStatus)
     setSentGroups([...new Set([...sentGroups, ...groupIds])])
     setShowAttendanceSheet(false)
@@ -175,7 +184,6 @@ export function GroupSettingsSheet({
         )}
       </div>
 
-      {/* Attendance bottom sheet */}
       {showAttendanceSheet && (
         <div
           className="fixed inset-0 bg-black/50 z-50 flex items-end"

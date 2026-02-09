@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { ChevronLeft, ChevronRight, Settings } from "lucide-react"
-import {
-  useGroupStore,
-  type Group,
-  SKY_WORK_TIMES,
-  SKY_PRICE_TYPES,
-  LADDER_WORK_TIMES,
-  LADDER_PRICE_TYPES,
-} from "@/lib/group-store"
+import { useGroupMatchingRules, useGroupActions } from "@/hooks/use-groups"
+
+interface Group { id: string; name: string }
+
+const SKY_WORK_TIMES = ["1시간(기본)", "4시간(반나절)", "8시간(하루)", "월대"]
+const SKY_PRICE_TYPES = ["신단가", "중단가", "구단가"]
+const LADDER_WORK_TIMES = ["기본~하루", "월대"]
+const LADDER_PRICE_TYPES = ["현장", "사다리"]
 
 interface GroupMatchingRulesProps {
   group: Group
@@ -22,22 +22,21 @@ interface GroupMatchingRulesProps {
 type SubView = "main" | "admin" | "orderScore" | "acceptDeduction" | "feeTable"
 
 export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
-  const { matchingRules, updateMatchingRule } = useGroupStore()
-  const rule = matchingRules.find((r) => r.groupId === group.id)
+  const { matchingRules: rule, mutate } = useGroupMatchingRules(group.id)
+  const { updateMatchingRules } = useGroupActions()
 
   const [subView, setSubView] = React.useState<SubView>("main")
   const [scoreTableTab, setScoreTableTab] = React.useState<"sky" | "ladder">("sky")
-  // tonnage state removed - fee table shows all work times without tonnage filter
 
   // 점수 테이블 state
   const [orderScoreTable, setOrderScoreTable] = React.useState<Record<string, Record<string, Record<string, number>>>>(
-    rule?.orderScoreTable || {}
+    (rule as unknown as Record<string, unknown>)?.orderScoreTable as Record<string, Record<string, Record<string, number>>> || {}
   )
   const [acceptDeductionTable, setAcceptDeductionTable] = React.useState<Record<string, Record<string, Record<string, number>>>>(
-    rule?.acceptDeductionTable || {}
+    (rule as unknown as Record<string, unknown>)?.acceptDeductionTable as Record<string, Record<string, Record<string, number>>> || {}
   )
   const [feeTable, setFeeTable] = React.useState<Record<string, string>>(
-    rule?.feeTable || {}
+    (rule as unknown as Record<string, unknown>)?.feeTable as Record<string, string> || {}
   )
 
   const getFeeValue = (key: string) => feeTable[key] || ""
@@ -66,6 +65,22 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
     })
   }
 
+  const matchingMethod = (rule as unknown as Record<string, unknown>)?.matchingMethod as string || "score"
+  const matchingPeriod = (rule as unknown as Record<string, unknown>)?.matchingPeriod as string || "1month"
+  const priorityRecoveryDays = (rule as unknown as Record<string, unknown>)?.priorityRecoveryDays as number || 3
+  const thisMonthPriority = (rule as unknown as Record<string, unknown>)?.thisMonthPriority as string || "5일"
+  const matchingTimeNormal = (rule as unknown as Record<string, unknown>)?.matchingTimeNormal as number || 3
+  const matchingTimeUrgent = (rule as unknown as Record<string, unknown>)?.matchingTimeUrgent as number || 1
+  const designatedDispatch = (rule as unknown as Record<string, unknown>)?.designatedDispatch as boolean ?? true
+  const middlePriceAllowed = (rule as unknown as Record<string, unknown>)?.middlePriceAllowed as boolean ?? true
+  const oldPriceAllowed = (rule as unknown as Record<string, unknown>)?.oldPriceAllowed as boolean ?? false
+  const multiVehicleLimit = (rule as unknown as Record<string, unknown>)?.multiVehicleLimit as number || 3
+  const multiVehicleScoring = (rule as unknown as Record<string, unknown>)?.multiVehicleScoring as string || "shared"
+  const useCashPoint = (rule as unknown as Record<string, unknown>)?.useCashPoint as boolean ?? true
+  const eventAlert = (rule as unknown as Record<string, unknown>)?.eventAlert as boolean ?? true
+  const extensionFee = (rule as unknown as Record<string, unknown>)?.extensionFee as boolean ?? true
+  const lastMonthPriority = (rule as unknown as Record<string, unknown>)?.lastMonthPriority as string
+
   const [adminRules, setAdminRules] = React.useState({
     managers: ["김철수", "김영희"],
     useLocation: true,
@@ -77,21 +92,21 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
     monthlyFeeBank: "국민은행",
     monthlyFeeAccount: "0000-0000-0000",
     monthlyFeeHolder: "홍길동",
-    matchingMethod: rule?.matchingMethod || "score",
-    matchingPeriod: rule?.matchingPeriod || "1month",
-    priorityRecoveryDays: String(rule?.priorityRecoveryDays || 3),
+    matchingMethod: matchingMethod,
+    matchingPeriod: matchingPeriod,
+    priorityRecoveryDays: String(priorityRecoveryDays),
     thisMonthPriority: true,
-    thisMonthPriorityDays: rule?.thisMonthPriority || "5일",
-    matchingTimeNormal: String(rule?.matchingTimeNormal || 3),
-    matchingTimeUrgent: String(rule?.matchingTimeUrgent || 1),
-    allowDesignatedDispatch: rule?.designatedDispatch ?? true,
-    allowMiddlePrice: rule?.middlePriceAllowed ?? true,
-    allowOldPrice: rule?.oldPriceAllowed ?? false,
-    multiVehicleLimit: String(rule?.multiVehicleLimit || 3),
-    multiVehicleScoring: rule?.multiVehicleScoring || "shared",
-    useCashPoint: rule?.useCashPoint ?? true,
-    useEventAlert: rule?.eventAlert ?? true,
-    useExtensionFee: rule?.extensionFee ?? true,
+    thisMonthPriorityDays: thisMonthPriority,
+    matchingTimeNormal: String(matchingTimeNormal),
+    matchingTimeUrgent: String(matchingTimeUrgent),
+    allowDesignatedDispatch: designatedDispatch,
+    allowMiddlePrice: middlePriceAllowed,
+    allowOldPrice: oldPriceAllowed,
+    multiVehicleLimit: String(multiVehicleLimit),
+    multiVehicleScoring: multiVehicleScoring,
+    useCashPoint: useCashPoint,
+    useEventAlert: eventAlert,
+    useExtensionFee: extensionFee,
   })
 
   // Score table sub-views
@@ -108,9 +123,10 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
             </button>
             <h1 className="font-semibold text-lg">{title}</h1>
           </div>
-          <Button size="sm" onClick={() => {
+          <Button size="sm" onClick={async () => {
             const tableData = subView === "orderScore" ? { orderScoreTable } : { acceptDeductionTable }
-            updateMatchingRule(group.id, tableData)
+            await updateMatchingRules(group.id, tableData)
+            mutate()
             alert("저장되었습니다.")
           }}>
             저장
@@ -208,8 +224,9 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
             </button>
             <h1 className="font-semibold text-lg">수주 수수료 설정</h1>
           </div>
-          <Button size="sm" onClick={() => {
-            updateMatchingRule(group.id, { feeTable })
+          <Button size="sm" onClick={async () => {
+            await updateMatchingRules(group.id, { feeTable })
+            mutate()
             alert("저장되었습니다.")
           }}>
             저장
@@ -450,8 +467,8 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
         <div className="shrink-0 p-4 border-t border-border bg-card">
           <Button
             className="w-full h-12 text-base font-semibold"
-            onClick={() => {
-              updateMatchingRule(group.id, {
+            onClick={async () => {
+              await updateMatchingRules(group.id, {
                 matchingMethod: adminRules.matchingMethod,
                 matchingPeriod: adminRules.matchingPeriod,
                 priorityRecoveryDays: Number(adminRules.priorityRecoveryDays) || 3,
@@ -464,6 +481,7 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
                 eventAlert: adminRules.useEventAlert,
                 extensionFee: adminRules.useExtensionFee,
               })
+              mutate()
               alert("관리자 설정이 저장되었습니다.")
               setSubView("main")
             }}
@@ -495,21 +513,21 @@ export function GroupMatchingRules({ group, onBack }: GroupMatchingRulesProps) {
         {rule ? (
           <div className="space-y-3">
             {([
-              { label: "매칭방식", value: rule.matchingMethod === "score" ? "발주점수" : rule.matchingMethod === "random" ? "랜덤" : "지명배차" },
-              { label: "매칭기간", value: rule.matchingPeriod === "1month" ? "1개월" : "3개월" },
-              { label: "우선복구 일수", value: `${rule.priorityRecoveryDays}일` },
-              { label: "전월우선", value: rule.lastMonthPriority },
-              { label: "금월우선", value: rule.thisMonthPriority },
-              { label: "매칭시간(일반)", value: `${rule.matchingTimeNormal}분` },
-              { label: "매칭시간(긴급)", value: `${rule.matchingTimeUrgent}분` },
-              { label: "지명배차", value: rule.designatedDispatch ? "허용" : "비허용" },
-              { label: "중단가", value: rule.middlePriceAllowed ? "허용" : "비허용" },
-              { label: "구단가", value: rule.oldPriceAllowed ? "허용" : "비허용" },
-              { label: "복수차량 제한", value: `${rule.multiVehicleLimit}대` },
-              { label: "복수차량 점수", value: rule.multiVehicleScoring === "shared" ? "공통적립" : "개별적립" },
-              { label: "캐시포인트", value: rule.useCashPoint ? "사용" : "미사용" },
-              { label: "이벤트알림", value: rule.eventAlert ? "사용" : "미사용" },
-              { label: "연장비", value: rule.extensionFee ? "사용" : "미사용" },
+              { label: "매칭방식", value: matchingMethod === "score" ? "발주점수" : matchingMethod === "random" ? "랜덤" : "지명배차" },
+              { label: "매칭기간", value: matchingPeriod === "1month" ? "1개월" : "3개월" },
+              { label: "우선복구 일수", value: `${priorityRecoveryDays}일` },
+              { label: "전월우선", value: lastMonthPriority },
+              { label: "금월우선", value: thisMonthPriority },
+              { label: "매칭시간(일반)", value: `${matchingTimeNormal}분` },
+              { label: "매칭시간(긴급)", value: `${matchingTimeUrgent}분` },
+              { label: "지명배차", value: designatedDispatch ? "허용" : "비허용" },
+              { label: "중단가", value: middlePriceAllowed ? "허용" : "비허용" },
+              { label: "구단가", value: oldPriceAllowed ? "허용" : "비허용" },
+              { label: "복수차량 제한", value: `${multiVehicleLimit}대` },
+              { label: "복수차량 점수", value: multiVehicleScoring === "shared" ? "공통적립" : "개별적립" },
+              { label: "캐시포인트", value: useCashPoint ? "사용" : "미사용" },
+              { label: "이벤트알림", value: eventAlert ? "사용" : "미사용" },
+              { label: "연장비", value: extensionFee ? "사용" : "미사용" },
             ]).map((item) => (
               <div key={item.label} className="flex justify-between py-3 border-b border-border">
                 <span className="text-muted-foreground">{item.label}</span>

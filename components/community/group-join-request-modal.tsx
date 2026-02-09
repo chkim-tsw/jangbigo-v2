@@ -6,9 +6,33 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Card } from "@/components/ui/card"
 import { X, AlertTriangle, Truck, Check } from "lucide-react"
-import { useGroupStore, type Group, type JoinRequestVehicle } from "@/lib/group-store"
+import { useGroupActions } from "@/hooks/use-groups"
 import { useAuthStore } from "@/lib/auth-store"
-import { useVehicleStore, type Vehicle } from "@/lib/vehicle-store"
+
+interface Group {
+  id: string
+  name: string
+  equipment: string | null
+  joinCondition?: string
+  members?: { memberId: string }[]
+}
+
+interface JoinRequestVehicle {
+  vehicleId?: string
+  plateNumber: string
+  equipmentType: "sky" | "ladder"
+  equipmentLabel: string
+  tonnage: string
+}
+
+interface Vehicle {
+  id: string
+  plateNumber: string
+  equipmentType: string
+  tonnage: string
+  maxBoomLength?: string | null
+  maxFloor?: string | null
+}
 
 interface GroupJoinRequestModalProps {
   group: Group
@@ -24,23 +48,20 @@ function getEquipmentLabel(v: Vehicle): string {
 }
 
 export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalProps) {
-  const submitJoinRequest = useGroupStore((s) => s.submitJoinRequest)
+  const { submitJoinRequest } = useGroupActions()
   const user = useAuthStore((s) => s.user)
-  const getVehiclesByOwner = useVehicleStore((s) => s.getVehiclesByOwner)
 
-  const myVehicles = user ? getVehiclesByOwner(user.id) : []
+  // TODO: Vehicle data should come from API when vehicle management endpoint is available
+  const myVehicles: Vehicle[] = []
   const hasNoVehicles = myVehicles.length === 0
 
-  // 모임방 운영 장비 타입
   const groupRunsSky = group.equipment === "sky" || group.equipment === "both"
   const groupRunsLadder = group.equipment === "ladder" || group.equipment === "both"
   const isBothEquipment = group.equipment === "both"
 
-  // 장비 타입별 내 차량 분류
   const mySkyVehicles = myVehicles.filter((v) => getEquipmentTypeKey(v) === "sky")
   const myLadderVehicles = myVehicles.filter((v) => getEquipmentTypeKey(v) === "ladder")
 
-  // 장비 타입별 대표 차량 1대씩 선택 (라디오 방식)
   const [selectedSkyVehicleId, setSelectedSkyVehicleId] = React.useState<string | null>(() =>
     groupRunsSky && mySkyVehicles.length > 0 ? mySkyVehicles[0].id : null
   )
@@ -48,7 +69,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
     groupRunsLadder && myLadderVehicles.length > 0 ? myLadderVehicles[0].id : null
   )
 
-  // 선택된 차량 ID를 Set으로 변환 (기존 로직 호환)
   const selectedVehicleIds = React.useMemo(() => {
     const s = new Set<string>()
     if (selectedSkyVehicleId) s.add(selectedSkyVehicleId)
@@ -56,7 +76,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
     return s
   }, [selectedSkyVehicleId, selectedLadderVehicleId])
 
-  // 수동 입력 (차량이 없는 장비 타입용)
   const [manualSkyTonnage, setManualSkyTonnage] = React.useState("")
   const [manualLadderTonnage, setManualLadderTonnage] = React.useState("")
   const [message, setMessage] = React.useState("")
@@ -69,19 +88,15 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
     }
   }
 
-  // 스카이 쪽 유효 여부
   const skyValid = !groupRunsSky || mySkyVehicles.some((v) => selectedVehicleIds.has(v.id)) || manualSkyTonnage.trim() !== ""
-  // 사다리 쪽 유효 여부
   const ladderValid = !groupRunsLadder || myLadderVehicles.some((v) => selectedVehicleIds.has(v.id)) || manualLadderTonnage.trim() !== ""
-  // 최소 1개 이상 선택/입력 필수
   const hasAnySelection = selectedVehicleIds.size > 0 || manualSkyTonnage.trim() !== "" || manualLadderTonnage.trim() !== ""
 
   const canSubmit = hasAnySelection && (isBothEquipment ? (skyValid || ladderValid) : true)
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!user || !hasAnySelection) return
 
-    // 선택된 차량들을 JoinRequestVehicle로 변환
     const vehicles: JoinRequestVehicle[] = []
     for (const vid of selectedVehicleIds) {
       const v = myVehicles.find((mv) => mv.id === vid)
@@ -95,7 +110,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
         })
       }
     }
-    // 수동 입력 차량 추가
     if (groupRunsSky && manualSkyTonnage.trim() && !mySkyVehicles.some((v) => selectedVehicleIds.has(v.id))) {
       vehicles.push({
         plateNumber: "(수동입력)",
@@ -115,13 +129,10 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
 
     if (vehicles.length === 0) return
 
-    // 대표 장비/톤수 (첫 번째 선택 기준)
     const primaryEquipment = vehicles.map((v) => v.equipmentLabel).join(", ")
     const primaryTonnage = vehicles.map((v) => v.tonnage).join(", ")
 
-    submitJoinRequest({
-      groupId: group.id,
-      applicantId: user.id,
+    await submitJoinRequest(group.id, {
       applicantName: user.name,
       applicantPhone: user.phone || "",
       equipment: primaryEquipment,
@@ -149,7 +160,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
             : "border-border bg-card"
         }`}
       >
-        {/* 라디오 스타일 인디케이터 */}
         <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
           isSelected ? "border-primary" : "border-muted-foreground/40"
         }`}>
@@ -195,7 +205,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
           </div>
         )}
 
-        {/* 차량 없음 경고 */}
         {hasNoVehicles && (
           <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg mb-4 text-sm">
             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
@@ -209,10 +218,8 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
           </div>
         )}
 
-        {/* 장비 타입별 차량 선택 섹션 */}
         {isBothEquipment ? (
           <div className="space-y-5 mb-4">
-            {/* 스카이 섹션 */}
             <div>
               <label className="text-sm font-medium block mb-2">
                 스카이 차량 {groupRunsSky && <span className="text-xs text-muted-foreground">(선택)</span>}
@@ -233,7 +240,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
               )}
             </div>
 
-            {/* 사다리 섹션 */}
             <div>
               <label className="text-sm font-medium block mb-2">
                 사다리 차량 {groupRunsLadder && <span className="text-xs text-muted-foreground">(선택)</span>}
@@ -259,7 +265,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
             </p>
           </div>
         ) : (
-          /* 단일 장비 타입 모임방 */
           <div className="space-y-3 mb-4">
             <label className="text-sm font-medium block">
               대표 차량 선택 <span className="text-destructive">*</span>
@@ -273,7 +278,6 @@ export function GroupJoinRequestModal({ group, onClose }: GroupJoinRequestModalP
                   </div>
                 )
               }
-              // 매칭되는 차량이 없을 때
               const label = groupRunsSky ? "스카이" : "사다리"
               return (
                 <div className="space-y-3">

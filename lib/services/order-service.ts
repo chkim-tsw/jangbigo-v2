@@ -1,582 +1,213 @@
-/**
- * 발주/수주 비즈니스 로직 서비스
- * 
- * 이 파일은 발주/수주의 복잡한 비즈니스 로직을 모듈화합니다.
- * 컴포넌트에서는 이 서비스를 통해 발주/수주 관련 로직을 호출합니다.
- * 
- * 구조:
- * - OrderService: 발주 등록, 수정, 취소
- * - MatchingService: 수주, 매칭 처리
- * - WorkService: 작업 관리
- * - PriceService: 가격 계산
- */
+import { eq } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { orders, activityLogs, notifications, groupMatchingRules } from "@/lib/db/schema"
 
-import type {
-  CreateOrderRequest,
-  RegisteredOrder,
-  MyOrder,
-  WorkDay,
-  EquipmentType,
-  LadderSubType,
-  OrderType,
-} from "@/lib/types/order"
-import { api } from "@/lib/api/order-api"
+// ==================== ID 생성 ====================
 
-// =====================================================
-// 가격 계산 서비스
-// =====================================================
-
-export const PriceService = {
-  /**
-   * 스카이 장비 가격 계산
-   */
-  calculateSkyPrice(params: {
-    tonnage: string
-    length: string
-    duration: string
-    district?: string
-  }): number {
-    // TODO: 실제 가격표 로직 적용
-    // 현재는 임시 가격 반환
-    const basePrice = 500000
-    
-    // 톤수에 따른 가격 조정
-    const tonnageMultiplier = parseFloat(params.tonnage) >= 5 ? 1.5 : 1.0
-    
-    // 길이에 따른 가격 조정
-    const lengthNum = parseFloat(params.length?.replace(/[^0-9.]/g, "") || "17")
-    const lengthMultiplier = lengthNum >= 50 ? 2.0 : lengthNum >= 30 ? 1.5 : 1.0
-    
-    // 작업시간에 따른 가격 조정
-    let durationMultiplier = 1.0
-    if (params.duration.includes("하루")) durationMultiplier = 2.0
-    else if (params.duration.includes("반나절")) durationMultiplier = 1.5
-    
-    return Math.round(basePrice * tonnageMultiplier * lengthMultiplier * durationMultiplier / 10000) * 10000
-  },
-
-  /**
-   * 사다리 장비 가격 계산
-   */
-  calculateLadderPrice(params: {
-    type: "moving" | "site"
-    floor?: string
-    tonnage?: string
-    workType?: string
-  }): number {
-    // TODO: 실제 가격표 로직 적용
-    if (params.type === "moving") {
-      const basePrice = 100000
-      const tonnageMultiplier = params.tonnage?.includes("5톤") ? 2.0 : 1.0
-      return Math.round(basePrice * tonnageMultiplier / 10000) * 10000
-    } else {
-      const basePrice = 150000
-      const floorNum = parseInt(params.floor || "2")
-      const floorMultiplier = floorNum >= 10 ? 2.0 : floorNum >= 5 ? 1.5 : 1.0
-      return Math.round(basePrice * floorMultiplier / 10000) * 10000
-    }
-  },
-
-  /**
-   * 수수료 계산
-   */
-  calculateFee(price: number, feeRate = 0.03): number {
-    return Math.round(price * feeRate / 1000) * 1000
-  },
-
-  /**
-   * 재발주 시 가격 계산 (남은 일수 기준)
-   */
-  calculateReorderPrice(originalPrice: number, totalDays: number, remainingDays: number): number {
-    const pricePerDay = originalPrice / totalDays
-    return Math.round(pricePerDay * remainingDays / 10000) * 10000
-  },
+function generateId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-// =====================================================
-// 발주 서비스
-// =====================================================
+// ==================== 발주 등록 ====================
 
-export const OrderService = {
-  /**
-   * 발주 데이터 생성 (폼 데이터 → API 요청 데이터)
-   */
-  buildOrderRequest(formData: {
-    equipmentType: EquipmentType
-    equipmentSubType?: LadderSubType
-    tonnage: string
-    length?: string
-    equipmentOptions?: string[]
-    workDate: string
-    arrivalTime: string
-    workDuration: string
-    workFloors?: string
-    workContent?: string
-    location: string
-    price: number
-    paymentType: string
-    feeAmount?: number
-    contactPhone?: string
-    notes?: string
-    orderType: OrderType
-    groupId?: string
-    groupName?: string
-    designatedUserId?: string
-    designatedUserName?: string
-  }): CreateOrderRequest {
-    return {
-      equipmentType: formData.equipmentType,
-      equipmentSubType: formData.equipmentSubType,
-      tonnage: formData.tonnage,
-      length: formData.length,
-      equipmentOptions: formData.equipmentOptions || [],
-      workDate: formData.workDate,
-      arrivalTime: formData.arrivalTime,
-      workDuration: formData.workDuration,
-      workFloors: formData.workFloors,
-      workContent: formData.workContent,
-      location: formData.location,
-      price: formData.price,
-      paymentType: formData.paymentType as any,
-      feeAmount: formData.feeAmount || PriceService.calculateFee(formData.price),
-      contactPhone: formData.contactPhone,
-      notes: formData.notes,
-      orderType: formData.orderType,
-      groupId: formData.groupId,
-      groupName: formData.groupName,
-      designatedUserId: formData.designatedUserId,
-      designatedUserName: formData.designatedUserName,
-    }
-  },
-
-  /**
-   * 발주 등록
-   */
-  async createOrder(request: CreateOrderRequest) {
-    return api.order.createOrder(request)
-  },
-
-  /**
-   * 발주 수정
-   */
-  async updateOrder(orderId: string, updates: Partial<CreateOrderRequest>) {
-    return api.order.updateOrder({ orderId, updates })
-  },
-
-  /**
-   * 발주 취소
-   */
-  async cancelOrder(orderId: string) {
-    return api.order.cancelOrder(orderId)
-  },
-
-  /**
-   * 발주 목록 조회
-   */
-  async getOrders(filter?: Parameters<typeof api.order.getOrders>[0]) {
-    return api.order.getOrders(filter)
-  },
-
-  /**
-   * 지정발주 여부 확인
-   */
-  isDesignatedOrder(order: RegisteredOrder): boolean {
-    return order.orderType === "designated" || !!order.isDesignated
-  },
-
-  /**
-   * 그룹 발주 여부 확인
-   */
-  isGroupOrder(order: RegisteredOrder): boolean {
-    return order.orderType === "group" || !!order.isGroupOrder
-  },
-
-  /**
-   * 발주 만료 여부 확인 (수주자 없이 작업일 경과)
-   */
-  isExpired(order: RegisteredOrder): boolean {
-    if (order.matchingStatus === "expired") return true
-    
-    const workDate = new Date(order.workDate)
-    const now = new Date()
-    return workDate < now && order.matchingStatus === "pending"
-  },
-}
-
-// =====================================================
-// 매칭 서비스
-// =====================================================
-
-export const MatchingService = {
-  /**
-   * 매칭 승인 (수주하기)
-   */
-  async approveMatching(orderId: string, contractorId: string, contractorName: string) {
-    return api.matching.approveMatching({ orderId, contractorId, contractorName })
-  },
-
-  /**
-   * 지정발주 수락
-   */
-  async acceptDesignatedOrder(orderId: string, notificationId: string) {
-    return api.matching.respondToDesignatedOrder({
-      orderId,
-      notificationId,
-      response: "accept",
-    })
-  },
-
-  /**
-   * 지정발주 거절
-   */
-  async rejectDesignatedOrder(orderId: string, notificationId: string) {
-    return api.matching.respondToDesignatedOrder({
-      orderId,
-      notificationId,
-      response: "reject",
-    })
-  },
-
-  /**
-   * 지정발주 → 전체발주 전환
-   */
-  async convertToNormalOrder(orderId: string, notificationId: string) {
-    return api.matching.respondToDesignatedOrder({
-      orderId,
-      notificationId,
-      response: "convert_to_normal",
-    })
-  },
-
-  /**
-   * 매칭 가능 여부 확인
-   */
-  canMatch(order: RegisteredOrder, currentUserId: string): { canMatch: boolean; reason?: string } {
-    // 이미 매칭 완료
-    if (order.matchingStatus === "completed") {
-      return { canMatch: false, reason: "이미 매칭이 완료되었습니다." }
-    }
-
-    // 만료된 발주
-    if (order.matchingStatus === "expired") {
-      return { canMatch: false, reason: "만료된 발주입니다." }
-    }
-
-    // 지정발주인데 지정된 사람이 아닌 경우
-    if (OrderService.isDesignatedOrder(order)) {
-      // TODO: designatedUserId와 currentUserId 비교
-      return { canMatch: false, reason: "지정발주는 지정된 기사만 수주할 수 있습니다." }
-    }
-
-    // 내가 등록한 발주
-    if (order.ordererId === currentUserId) {
-      return { canMatch: false, reason: "본인이 등록한 발주는 수주할 수 없습니다." }
-    }
-
-    return { canMatch: true }
-  },
-
-  /**
-   * 내 작업 목록 조회
-   */
-  async getMyOrders() {
-    return api.matching.getMyOrders()
-  },
-}
-
-// =====================================================
-// 취소 서비스
-// =====================================================
-
-export const CancelService = {
-  /**
-   * 취소 요청 (발주자에게)
-   */
-  async requestCancel(orderId: string, reason?: string) {
-    return api.cancel.requestCancel({
-      orderId,
-      cancelType: "request",
-      reason,
-    })
-  },
-
-  /**
-   * 직접 취소 (수수료 포기)
-   */
-  async directCancel(orderId: string, reason?: string) {
-    return api.cancel.requestCancel({
-      orderId,
-      cancelType: "direct",
-      reason,
-    })
-  },
-
-  /**
-   * 취소 승인 (발주자)
-   */
-  async approveCancel(orderId: string) {
-    return api.cancel.respondToCancel({ orderId, response: "approve" })
-  },
-
-  /**
-   * 취소 승인 및 재발주 (발주자)
-   */
-  async approveCancelWithReorder(orderId: string) {
-    return api.cancel.respondToCancel({ orderId, response: "approve_reorder" })
-  },
-
-  /**
-   * 취소 거절 (발주자)
-   */
-  async rejectCancel(orderId: string) {
-    return api.cancel.respondToCancel({ orderId, response: "reject" })
-  },
-
-  /**
-   * 취소 가능 여부 확인
-   */
-  canCancel(order: MyOrder): { canCancel: boolean; reason?: string } {
-    // 이미 완료된 작업
-    if (order.status === "completed") {
-      return { canCancel: false, reason: "완료된 작업은 취소할 수 없습니다." }
-    }
-
-    // 이미 취소 요청 중
-    if (order.cancelRequestStatus === "requested") {
-      return { canCancel: false, reason: "이미 취소 요청이 진행 중입니다." }
-    }
-
-    return { canCancel: true }
-  },
-}
-
-// =====================================================
-// 작업 서비스
-// =====================================================
-
-export const WorkService = {
-  /**
-   * 작업일 업데이트
-   */
-  async updateWorkDays(orderId: string, workDays: WorkDay[]) {
-    return api.work.updateWorkDays({ orderId, workDays })
-  },
-
-  /**
-   * 작업일 완료 처리
-   */
-  async completeWorkDay(orderId: string, workDays: WorkDay[], workDayId: string) {
-    const updatedWorkDays = workDays.map(wd =>
-      wd.id === workDayId ? { ...wd, status: "completed" as const } : wd
-    )
-    return api.work.updateWorkDays({ orderId, workDays: updatedWorkDays })
-  },
-
-  /**
-   * 작업확인서 저장
-   */
-  async saveWorkConfirmation(
-    orderId: string,
-    workDayId: string,
-    confirmation: WorkDay["workConfirmation"]
-  ) {
-    if (!confirmation) return { success: false, error: "확인서 정보가 없습니다." }
-    return api.work.saveWorkConfirmation({ orderId, workDayId, confirmation })
-  },
-
-  /**
-   * 전체 작업 완료
-   */
-  async completeOrder(orderId: string) {
-    return api.work.completeOrder(orderId)
-  },
-
-  /**
-   * 사진 저장
-   */
-  async savePhotos(orderId: string, workDayId: string, type: "arrival" | "work", photos: string[]) {
-    return api.work.savePhotos(orderId, workDayId, type, photos)
-  },
-
-  /**
-   * 작업일 추가
-   */
-  addWorkDay(workDays: WorkDay[], newWorkDay: Omit<WorkDay, "id">): WorkDay[] {
-    const newId = `wd-${Date.now()}-${workDays.length + 1}`
-    return [...workDays, { ...newWorkDay, id: newId }]
-  },
-
-  /**
-   * 작업일 삭제
-   */
-  removeWorkDay(workDays: WorkDay[], workDayId: string): WorkDay[] {
-    return workDays
-      .filter(wd => wd.id !== workDayId)
-      .map((wd, idx) => ({ ...wd, dayNumber: idx + 1, day: idx + 1 }))
-  },
-
-  /**
-   * 모든 작업일 완료 여부 확인
-   */
-  isAllWorkDaysCompleted(workDays: WorkDay[]): boolean {
-    return workDays.length > 0 && workDays.every(wd => wd.status === "completed")
-  },
-
-  /**
-   * 완료된 작업일 수
-   */
-  getCompletedWorkDaysCount(workDays: WorkDay[]): number {
-    return workDays.filter(wd => wd.status === "completed").length
-  },
-
-  /**
-   * 남은 작업일 수
-   */
-  getRemainingWorkDaysCount(workDays: WorkDay[]): number {
-    return workDays.filter(wd => wd.status !== "completed").length
-  },
-}
-
-// =====================================================
-// 알림 서비스
-// =====================================================
-
-export const NotificationService = {
-  /**
-   * 알림 목록 조회
-   */
-  async getNotifications() {
-    return api.notification.getNotifications()
-  },
-
-  /**
-   * 알림 읽음 처리
-   */
-  async markAsRead(id: string) {
-    return api.notification.markAsRead(id)
-  },
-
-  /**
-   * 모든 알림 읽음 처리
-   */
-  async markAllAsRead() {
-    return api.notification.markAllAsRead()
-  },
-
-  /**
-   * 알림 삭제
-   */
-  async removeNotification(id: string) {
-    return api.notification.removeNotification(id)
-  },
-}
-
-// =====================================================
-// 포인트 서비스
-// =====================================================
-
-export const PointService = {
-  /**
-   * 포인트 조회
-   */
-  async getPoints() {
-    return api.point.getPoints()
-  },
-
-  /**
-   * 포인트 차감
-   */
-  async deductPoints(amount: number) {
-    return api.point.deductPoints(amount)
-  },
-
-  /**
-   * 포인트 충전
-   */
-  async chargePoints(amount: number) {
-    return api.point.chargePoints(amount)
-  },
-
-  /**
-   * 포인트 충분 여부 확인
-   */
-  async hasEnoughPoints(requiredAmount: number): Promise<boolean> {
-    const currentPoints = await api.point.getPoints()
-    return currentPoints >= requiredAmount
-  },
-}
-
-// =====================================================
-// 유틸리티 함수
-// =====================================================
-
-/**
- * workDuration에서 작업 일수 파싱
- */
-export function parseWorkDays(workDuration: string): number {
-  if (!workDuration) return 1
-  const dayMatch = workDuration.match(/(\d+)\s*일/)
-  if (dayMatch) return parseInt(dayMatch[1], 10)
-  if (workDuration.includes("하루")) return 1
-  return 1
+interface RegisterOrderInput {
+  ordererId: string
+  ordererName: string
+  equipmentType: "sky" | "ladder"
+  equipmentSubType?: "moving" | "site"
+  tonnage: string
+  length?: string
+  workFloors?: string
+  equipmentOptions?: string[]
+  workDate: string
+  workDay?: string
+  arrivalTime: string
+  workDuration: string
+  workContent?: string
+  location: string
+  district?: string
+  price: number          // 만원 단위
+  priceTier: string      // 'premium' | 'standard' | 'economy'
+  paymentType: string
+  fee?: number           // 수수료 (원 단위)
+  contactPhone?: string
+  ordererPhone?: string
+  sitePhone?: string
+  notes?: string
+  dispatchType: string   // 'advance' | 'urgent' | 'same_day'
+  orderType?: string     // 'normal' | 'urgent' | 'designated'
+  isDesignated?: boolean
+  designatedTo?: string
+  designatedUser?: string
+  groupId?: string
+  groupName?: string
+  isGroupOrder?: boolean
+  acceptDeadline?: number
 }
 
 /**
- * 작업 시작일과 일수로 workDays 배열 생성
+ * 발주 등록
+ * - orderId 생성
+ * - 모임방 발주 시 groupMatchingRules의 matchingTimeNormal 기반 데드라인 설정
  */
-export function generateWorkDays(
-  startDate: string,
-  duration: string,
-  workContent: string
-): WorkDay[] {
-  const numDays = parseWorkDays(duration)
-  const workDays: WorkDay[] = []
-  
-  const start = startDate ? new Date(startDate) : new Date()
-  
-  for (let i = 0; i < numDays; i++) {
-    const currentDate = new Date(start)
-    currentDate.setDate(start.getDate() + i)
-    const dateStr = currentDate.toISOString().split("T")[0]
-    
-    workDays.push({
-      id: `wd-${Date.now()}-${i}`,
-      day: i + 1,
-      dayNumber: i + 1,
-      date: dateStr,
-      workContent: workContent || "",
-      workRecord: "",
+export async function registerOrder(input: RegisterOrderInput) {
+  const orderId = generateId("order")
+
+  // 모임방 발주 시 매칭 데드라인 계산
+  let acceptDeadline = input.acceptDeadline
+  if (input.isGroupOrder && input.groupId && !acceptDeadline) {
+    const rules = await db
+      .select()
+      .from(groupMatchingRules)
+      .where(eq(groupMatchingRules.groupId, input.groupId))
+    if (rules[0]) {
+      const isUrgent = input.dispatchType === "urgent" || input.orderType === "urgent"
+      acceptDeadline = isUrgent
+        ? (rules[0].matchingTimeUrgent ?? 1)
+        : (rules[0].matchingTimeNormal ?? 3)
+    }
+  }
+
+  const [order] = await db
+    .insert(orders)
+    .values({
+      id: orderId,
+      ordererId: input.ordererId,
+      ordererName: input.ordererName,
+      equipmentType: input.equipmentType,
+      equipmentSubType: input.equipmentSubType,
+      tonnage: input.tonnage,
+      length: input.length,
+      workFloors: input.workFloors,
+      equipmentOptions: input.equipmentOptions,
+      workDate: input.workDate,
+      workDay: input.workDay,
+      arrivalTime: input.arrivalTime,
+      workDuration: input.workDuration,
+      workContent: input.workContent,
+      location: input.location,
+      district: input.district,
+      price: input.price,
+      priceTier: input.priceTier,
+      paymentType: input.paymentType,
+      fee: input.fee,
+      feeAmount: input.fee,
+      contactPhone: input.contactPhone,
+      ordererPhone: input.ordererPhone,
+      sitePhone: input.sitePhone,
+      notes: input.notes,
+      dispatchType: input.dispatchType,
+      orderType: input.orderType ?? "normal",
+      isDesignated: input.isDesignated ?? false,
+      designatedTo: input.designatedTo,
+      designatedUser: input.designatedUser,
+      groupId: input.groupId,
+      groupName: input.groupName,
+      isGroupOrder: input.isGroupOrder ?? false,
+      matchingStatus: "pending",
       status: "pending",
+      cancelRequestStatus: "none",
+      acceptDeadline,
+    })
+    .returning()
+
+  // 활동 로그
+  await db.insert(activityLogs).values({
+    id: generateId("log"),
+    orderId,
+    type: "order_registered",
+    message: `발주 등록 (${input.equipmentType === "sky" ? "스카이" : "사다리"} ${input.tonnage})`,
+    details: input.isGroupOrder ? `모임방: ${input.groupName}` : "전체발주",
+  })
+
+  return order
+}
+
+// ==================== 발주 수정 ====================
+
+interface UpdateOrderInput {
+  tonnage?: string
+  length?: string
+  workFloors?: string
+  equipmentOptions?: string[]
+  workDate?: string
+  arrivalTime?: string
+  workDuration?: string
+  workContent?: string
+  location?: string
+  price?: number
+  priceTier?: string
+  fee?: number
+  notes?: string
+}
+
+export async function updateOrder(orderId: string, input: UpdateOrderInput) {
+  const [updated] = await db
+    .update(orders)
+    .set(input)
+    .where(eq(orders.id, orderId))
+    .returning()
+
+  if (updated) {
+    await db.insert(activityLogs).values({
+      id: generateId("log"),
+      orderId,
+      type: "order_updated",
+      message: "발주 정보 수정",
+      details: JSON.stringify(input),
     })
   }
-  
-  return workDays.length > 0
-    ? workDays
-    : [
-        {
-          id: `wd-${Date.now()}`,
-          day: 1,
-          dayNumber: 1,
-          date: startDate || "",
-          workContent: workContent || "",
-          workRecord: "",
-          status: "pending",
-        },
-      ]
+
+  return updated
 }
 
-// =====================================================
-// 통합 서비스 객체
-// =====================================================
+// ==================== 발주 취소 (매칭 전) ====================
 
-export const services = {
-  price: PriceService,
-  order: OrderService,
-  matching: MatchingService,
-  cancel: CancelService,
-  work: WorkService,
-  notification: NotificationService,
-  point: PointService,
+export async function cancelOrder(orderId: string) {
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId))
+  if (!order) throw new Error("발주를 찾을 수 없습니다")
+  if (order.matchingStatus !== "pending") {
+    throw new Error("매칭 전 발주만 취소할 수 있습니다")
+  }
+
+  const [cancelled] = await db
+    .update(orders)
+    .set({
+      matchingStatus: "cancelled" as string,
+      status: "cancelled",
+    })
+    .where(eq(orders.id, orderId))
+    .returning()
+
+  await db.insert(activityLogs).values({
+    id: generateId("log"),
+    orderId,
+    type: "order_cancelled",
+    message: "발주 취소",
+  })
+
+  return cancelled
 }
 
-export default services
+// ==================== 알림 헬퍼 ====================
+
+export async function addNotification(params: {
+  recipientId: string
+  type: string
+  title: string
+  message: string
+  details?: string
+  orderId?: string
+  priority?: string
+}) {
+  await db.insert(notifications).values({
+    id: generateId("noti"),
+    recipientId: params.recipientId,
+    type: params.type,
+    title: params.title,
+    message: params.message,
+    details: params.details,
+    orderId: params.orderId,
+    priority: params.priority ?? "normal",
+  })
+}

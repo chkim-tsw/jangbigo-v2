@@ -4,11 +4,29 @@ import React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import {
-  useGroupStore,
-  type Group,
-} from "@/lib/group-store"
-import { useMemberStore, type MemberScoreRecord } from "@/lib/member-store"
+import { useGroupMembers, useGroupActions } from "@/hooks/use-groups"
+interface Group { id: string; name: string; equipment: string | null; rankingCriteria?: string | null }
+interface MemberScoreRecord {
+  id: string
+  memberId: string
+  type: string
+  points: number
+  description: string
+  createdAt: string
+  joinScore: number
+  orderScore: number
+  receiveScore: number
+  adjustmentScore: number
+  orderCount: number
+  receiveCount: number
+  vehicleId: string
+  vehicleEquipmentType: string
+  vehicleTonnage: string
+  vehicleNumber: string
+  nickname: string
+  name?: string
+  joinedAt: string
+}
 
 interface GroupRankingProps {
   group: Group
@@ -42,9 +60,16 @@ function calcTotal(r: MemberScoreRecord) {
   return r.joinScore + r.orderScore - r.receiveScore + r.adjustmentScore
 }
 
+// Placeholder functions replacing useMemberStore
+function getScoreRecordsByMonth(_scope: string, _month: string): MemberScoreRecord[] {
+  return []
+}
+function getAvailableMonths(_scope: string): string[] {
+  return []
+}
+
 export function GroupRanking({ group, onBack }: GroupRankingProps) {
-  const { scoreAdjustments, addScoreAdjustment } = useGroupStore()
-  const { getScoreRecordsByMonth, getAvailableMonths, scoreRecords } = useMemberStore()
+  const { members } = useGroupMembers(group.id)
 
   const [selectedMonth, setSelectedMonth] = React.useState(getCurrentMonth())
   const [rankingTab, setRankingTab] = React.useState<"rank" | "expected" | "adjustment">("rank")
@@ -55,6 +80,26 @@ export function GroupRanking({ group, onBack }: GroupRankingProps) {
   const [adjSearchQuery, setAdjSearchQuery] = React.useState("")
   const [selectedMemberId, setSelectedMemberId] = React.useState("")
   const [selectedMemberName, setSelectedMemberName] = React.useState("")
+
+  // Score adjustments - managed locally since the hook API doesn't have this
+  const [scoreAdjustments, setScoreAdjustments] = React.useState<Array<{
+    id: string
+    groupId: string
+    targetMemberId: string
+    targetNickname: string
+    adjustment: number
+    reason: string
+    adminId: string
+    adminName: string
+    createdAt: string
+  }>>([])
+
+  const addScoreAdjustment = (data: Omit<typeof scoreAdjustments[0], "id" | "createdAt">) => {
+    setScoreAdjustments((prev) => [
+      ...prev,
+      { ...data, id: `adj-${Date.now()}`, createdAt: new Date().toISOString() },
+    ])
+  }
 
   // 해당 모임방 scope의 월별 점수 데이터 (해당 group.id로만 조회, 다른 모임 데이터 혼용 안 함)
   const groupScope = group.id

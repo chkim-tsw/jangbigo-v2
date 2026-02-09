@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Card } from "@/components/ui/card"
 import { ChevronLeft, ChevronRight, Pin, Trash2, Edit, PenSquare, X } from "lucide-react"
-import { useGroupStore, type Group } from "@/lib/group-store"
+import { useGroupAnnouncements, useGroupActions } from "@/hooks/use-groups"
+interface Group { id: string; name: string }
 
 interface GroupAnnouncementsProps {
   group: Group
@@ -14,9 +15,10 @@ interface GroupAnnouncementsProps {
 }
 
 export function GroupAnnouncements({ group, onBack }: GroupAnnouncementsProps) {
-  const { announcements, addAnnouncement, deleteAnnouncement, togglePinAnnouncement } = useGroupStore()
+  const { announcements: allAnnouncements, mutate } = useGroupAnnouncements(group.id)
+  const { createAnnouncement, deleteAnnouncement, updateAnnouncement } = useGroupActions()
 
-  const groupAnnouncements = announcements.filter((a) => a.groupId === group.id)
+  const groupAnnouncements = allAnnouncements
   const pinnedAnnouncements = groupAnnouncements.filter((a) => a.isPinned)
   const regularAnnouncements = groupAnnouncements.filter((a) => !a.isPinned)
   const sortedAnnouncements = [...pinnedAnnouncements, ...regularAnnouncements]
@@ -29,24 +31,30 @@ export function GroupAnnouncements({ group, onBack }: GroupAnnouncementsProps) {
 
   const isAdmin = true // TODO: 방장/운영자 확인 로직
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!newTitle.trim()) return
-    addAnnouncement({
-      groupId: group.id,
+    await createAnnouncement(group.id, {
       authorId: "user-001",
       authorName: "나",
       title: newTitle.trim(),
       content: newContent,
       isPinned: false,
     })
+    mutate()
     setNewTitle("")
     setNewContent("")
     setShowCreate(false)
   }
 
-  const handleDelete = (id: string) => {
-    deleteAnnouncement(id)
+  const handleDelete = async (id: string) => {
+    await deleteAnnouncement(group.id, id)
+    mutate()
     setShowDeleteConfirm(null)
+  }
+
+  const handleTogglePin = async (announcement: { id: string; isPinned: boolean }) => {
+    await updateAnnouncement(group.id, announcement.id, { isPinned: !announcement.isPinned })
+    mutate()
   }
 
   const formatDate = (dateStr: string) => {
@@ -105,7 +113,7 @@ export function GroupAnnouncements({ group, onBack }: GroupAnnouncementsProps) {
                             variant="outline"
                             size="sm"
                             className="bg-transparent"
-                            onClick={() => togglePinAnnouncement(announcement.id)}
+                            onClick={() => handleTogglePin(announcement)}
                           >
                             <Pin className="w-4 h-4 mr-1" />
                             {announcement.isPinned ? "고정 해제" : "고정"}
