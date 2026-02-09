@@ -35,6 +35,7 @@ import { type PriceTier as PriceTierType } from "@/lib/price-tables"
   calculateLadderOnsitePrice,
   calculateLadderMovingPrice,
   parseHoursFromDuration,
+  extractDaysFromWorkDuration,
   calculateSkyPriceForOrder,
   calculateLadderOnsitePriceForOrder,
   getLadderPriceRow,
@@ -387,6 +388,8 @@ export function OrderTab({ onNavigate }: OrderTabProps) {
     arrivalTime: string
     durationLabel: string
     tonnageLabel: string
+    days?: number        // 다일 발주 시 일수
+    dailyRate?: number   // 다일 발주 시 하루 단가
   } | null>(null)
   // 가격 산출 내역 (사다리)
   const [ladderPriceBreakdown, setLadderPriceBreakdown] = useState<{
@@ -427,7 +430,7 @@ export function OrderTab({ onNavigate }: OrderTabProps) {
     { id: "1", name: "김철수", company: "철수운송", phone: "010-1234-5678", lastOrderDate: "2026-01-30" },
     { id: "2", name: "이영희", company: "영희물류", phone: "010-2345-6789", lastOrderDate: "2026-01-28" },
     { id: "3", name: "박민수", company: "민수크레인", phone: "010-3456-7890", lastOrderDate: "2026-01-25" },
-    { id: "4", name: "최���은", company: "지은스카이", phone: "010-4567-8901", lastOrderDate: "2026-01-20" },
+    { id: "4", name: "최�����은", company: "지은스카이", phone: "010-4567-8901", lastOrderDate: "2026-01-20" },
     { id: "5", name: "정대호", company: "대호사다리", phone: "010-5678-9012", lastOrderDate: "2026-01-15" },
   ]
   const [selectedEquipmentType, setSelectedEquipmentType] = useState<"스카이" | "사다리" | "">("")
@@ -604,7 +607,7 @@ const handleSubmit = () => {
     
 const orderData = {
   orderNumber: String(Date.now()).slice(-5),
-  ordererName: user?.name || "나",
+  ordererName: user?.name || "��",
   ordererId: user?.id || "guest",
   equipmentType: selectedEquipmentType === "스카이" ? "sky" : "ladder" as "sky" | "ladder",
       equipmentSubType: selectedLadderType || undefined,
@@ -1333,8 +1336,12 @@ if (isSequentialFlow) {
   setSkyAmountInput(priceResult.totalPrice.toString())
   
   // 가격 산출 내역 저장
+  const days = extractDaysFromWorkDuration(skyWorkDuration)
+  const isMultiDay = days >= 2
   const hours = parseHoursFromDuration(skyWorkDuration)
-  const hourlyRate = hours > 0 ? priceResult.basePrice / hours : 0
+  const hourlyRate = isMultiDay 
+    ? (priceResult.dailyRate ?? priceResult.basePrice / days) / 8
+    : (hours > 0 ? priceResult.basePrice / hours : 0)
   setSkyPriceBreakdown({
     basePrice: priceResult.basePrice,
     totalPrice: priceResult.totalPrice,
@@ -1350,6 +1357,8 @@ if (isSequentialFlow) {
     arrivalTime: arrivalTime,
     durationLabel: skyWorkDuration,
     tonnageLabel: vehicleType,
+    days: isMultiDay ? days : undefined,
+    dailyRate: isMultiDay ? (priceResult.dailyRate ?? priceResult.basePrice / days) : undefined,
   })
   } else {
   setSkyPriceBreakdown(null)
@@ -1676,7 +1685,7 @@ setSelectedDesignatedUser(order.designatedTo ? { name: order.designatedTo, phone
       </header>
 
       <div className="flex-1 overflow-y-auto pb-36">
-        {/* 장비유형�� 선택된 경우에만 BOX 표시 */}
+        {/* 장비��형�� 선택된 경우에만 BOX 표시 */}
         {selectedEquipmentType && (
           <>
             <div className="p-4">
@@ -2679,7 +2688,7 @@ value={
             ))}
           </div>
           <div className="grid grid-cols-3 gap-2">
-            {["1개월", "2개월", "3개월", "4개월", "5개월", "6개월"].map((month) => (
+            {["1개월", "2개월", "3개월", "4개월", "5개��", "6개월"].map((month) => (
               <button
                 key={month}
                 onClick={() => handleSkyWorkDurationSelect(month)}
@@ -2726,12 +2735,17 @@ value={
               <span className="text-muted-foreground">{skyPriceBreakdown.tonnageLabel} / {skyPriceBreakdown.durationLabel}</span>
               <span className="font-medium">{skyPriceBreakdown.basePrice}만원</span>
             </div>
-            {skyPriceBreakdown.workHours > 0 && (
+            {skyPriceBreakdown.days && skyPriceBreakdown.dailyRate ? (
+            <div className="flex justify-between text-muted-foreground">
+              <span>일 단가</span>
+              <span>{skyPriceBreakdown.dailyRate}만원/일</span>
+            </div>
+            ) : skyPriceBreakdown.workHours > 0 ? (
             <div className="flex justify-between text-muted-foreground">
               <span>시간당 단가</span>
               <span>{skyPriceBreakdown.hourlyRate.toFixed(1)}만원/시간</span>
             </div>
-            )}
+            ) : null}
             {(skyPriceBreakdown.nightHours > 0 || skyPriceBreakdown.lateNightHours > 0) && (
             <>
             <div className="border-t border-border my-1.5" />

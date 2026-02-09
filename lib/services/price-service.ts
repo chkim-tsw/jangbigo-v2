@@ -26,6 +26,7 @@ import {
   calculateSkyPriceForOrder,
   calculateLadderPriceForOrder,
   parseHoursFromDuration,
+  extractDaysFromWorkDuration,
   parseTonnageFromVehicleType,
   parseLengthFromVehicleType,
   type PriceGrade,
@@ -368,6 +369,9 @@ export const PriceService = {
   
   // 작업 시간 파싱
   parseHoursFromDuration,
+  
+  // 다일 발주 일수 추출
+  extractDaysFromWorkDuration,
   
   // 차종에서 톤수 추출
   parseTonnageFromVehicleType,
