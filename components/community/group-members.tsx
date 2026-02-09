@@ -16,8 +16,12 @@ interface GroupMembersProps {
   onBack: () => void
 }
 
-export function GroupMembers({ group, onBack }: GroupMembersProps) {
-  const { removeMember, updateMemberRole } = useGroupStore()
+export function GroupMembers({ group: groupProp, onBack }: GroupMembersProps) {
+  const { removeMember, updateMemberRole, getGroupById } = useGroupStore()
+
+  // store에서 최신 group 데이터를 구독 (역할 변경 등이 즉시 반영되도록)
+  const storeGroup = useGroupStore((s) => s.myGroups.find((g) => g.id === groupProp.id))
+  const group = storeGroup ?? groupProp
 
   const [equipment, setEquipment] = React.useState<"sky" | "ladder">("sky")
   const [tonnageFilter, setTonnageFilter] = React.useState("스카이전체")
