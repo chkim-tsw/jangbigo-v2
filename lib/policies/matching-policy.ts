@@ -364,6 +364,142 @@ export function getCancelNotificationMessage(params: {
   }
 }
 
+// ==================== 모임방 수수료 계산 ====================
+
+/**
+ * 모임방 feeTable 기반 수수료 계산
+ * feeTable 키 형식: "sky_1시간(기본)_신단가_pct", "sky_1시간(기본)_신단가_amt"
+ *                   "ladder_기본~하루_현장_pct", "ladder_기본~하루_현장_amt"
+ * 
+ * 계산 방식:
+ * 1. feeTable에 해당 조합의 값이 있으면 사용 (% + 고정금액)
+ * 2. 없으면 수수료 0 (모임방별로 수수료가 0인 케이스 지원)
+ */
+export function calculateGroupFee(params: {
+  equipmentType: "스카이" | "사다리"
+  workTime: string           // "1시간(기본)" | "4시간(반나절)" | "8시간(하루)" | "월대" | "기본~하루"
+  priceTier: "신단가" | "중단가" | "구단가" | "현장" | "사다리" | "이삿짐"
+  amount: number             // 발주 금액 (만원 단위)
+  feeTable: Record<string, string>
+}): {
+  feeAmount: number          // 수수료 금액 (원)
+  feePercent: number         // 적용된 수수료 비율 (%)
+  fixedFee: number           // 고정 수수료 금액 (원)
+  isZeroFee: boolean         // 수수료 0원 여부
+} {
+  const { equipmentType, workTime, priceTier, amount, feeTable } = params
+  
+  const prefix = equipmentType === "스카이" ? "sky" : "ladder"
+  const pctKey = `${prefix}_${workTime}_${priceTier}_pct`
+  const amtKey = `${prefix}_${workTime}_${priceTier}_amt`
+  
+  const pctValue = feeTable[pctKey]
+  const amtValue = feeTable[amtKey]
+  
+  const feePercent = pctValue ? parseFloat(pctValue) : 0
+  const fixedFee = amtValue ? parseInt(amtValue, 10) : 0
+  
+  // 퍼센트 수수료 (금액 만원 -> 원 변환 후 계산)
+  const percentFee = Math.round(amount * 10000 * (feePercent / 100))
+  const feeAmount = percentFee + fixedFee
+  
+  return {
+    feeAmount,
+    feePercent,
+    fixedFee,
+    isZeroFee: feeAmount === 0,
+  }
+}
+
+/**
+ * 전체발주 수수료 계산 (기존 FeePolicy 기반)
+ * 모임방 발주 -> 전체발주 전환 시 미리보기용
+ */
+export function calculatePublicFee(params: {
+  equipmentType: "스카이" | "사다리"
+  tier: "new" | "mid" | "old"
+  amount: number             // 발주 금액 (만원 단위)
+  workType?: "onsite" | "moving" | "loading" | "unloading" | "loadUnload"
+}): {
+  feeAmount: number
+  breakdown: {
+    baseFee: number
+    tierFee: number
+    typeFee: number
+  }
+} {
+  const { equipmentType, tier, amount, workType } = params
+  
+  const baseFee = Math.round(amount * 10000 * FeePolicy.BASE_RATE)
+  
+  let tierFee = 0
+  let typeFee = 0
+  
+  if (equipmentType === "스카이") {
+    tierFee = FeePolicy.SKY_TIER_FEE[tier]
+    if (workType && workType in FeePolicy.SKY_TYPE_FEE) {
+      typeFee = FeePolicy.SKY_TYPE_FEE[workType as keyof typeof FeePolicy.SKY_TYPE_FEE]
+    }
+  } else {
+    if (workType === "moving") {
+      typeFee = FeePolicy.LADDER_TYPE_FEE.moving
+    } else if (workType === "onsite") {
+      typeFee = FeePolicy.LADDER_TYPE_FEE.onsite
+    }
+  }
+  
+  return {
+    feeAmount: baseFee + tierFee + typeFee,
+    breakdown: { baseFee, tierFee, typeFee },
+  }
+}
+
+/**
+ * 발주 단가 등급(PriceTier)을 feeTable용 단가명으로 변환
+ */
+export function priceTierToFeeTableKey(priceTier: string): "신단가" | "중단가" | "구단가" {
+  switch (priceTier) {
+    case "premium": return "신단가"
+    case "standard": return "중단가"
+    case "economy": return "구단가"
+    default: return "중단가"
+  }
+}
+
+/**
+ * 발주 단가 등급(PriceTier)을 전체발주 tier로 변환
+ */
+export function priceTierToPublicTier(priceTier: string): "new" | "mid" | "old" {
+  switch (priceTier) {
+    case "premium": return "new"
+    case "standard": return "mid"
+    case "economy": return "old"
+    default: return "mid"
+  }
+}
+
+/**
+ * 작업소요(workDuration)를 feeTable용 작업시간 키로 변환
+ */
+export function workDurationToFeeTableKey(
+  workDuration: string,
+  equipmentType: "스카이" | "사다리"
+): string {
+  if (equipmentType === "사다리") {
+    // 사다리: "기본~하루" | "월대"
+    if (workDuration.includes("월")) return "월대"
+    return "기본~하루"
+  }
+  // 스카이: "1시간(기본)" | "4시간(반나절)" | "8시간(하루)" | "월대"
+  if (workDuration.includes("월")) return "월대"
+  if (workDuration.includes("반나절") || workDuration.includes("반일") || workDuration === "4시간") return "4시간(반나절)"
+  if (workDuration.includes("하루") || workDuration.includes("8시간")) return "8시간(하루)"
+  // 다일 (2일, 3일 등)도 하루 단가 기반이므로 "8시간(하루)" 사용
+  const dayMatch = workDuration.match(/(\d+)\s*일/)
+  if (dayMatch && parseInt(dayMatch[1], 10) >= 1) return "8시간(하루)"
+  return "1시간(기본)"
+}
+
 // ==================== 정책 요약 (관리자/문서용) ====================
 
 export const PolicySummary = {

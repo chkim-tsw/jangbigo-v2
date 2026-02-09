@@ -54,6 +54,20 @@ export interface Job {
   designatedTo?: string
   acceptDeadline?: number
   isGroupOrder?: boolean
+  // 모임방 발주 확장 필드
+  sourceGroupId?: string              // 최초 발주한 모임방 ID
+  sourceGroupName?: string            // 최초 발주한 모임방 이름
+  sourceGroupFeeTable?: Record<string, string>  // 최초 모임방의 수수료 규칙 스냅샷
+  currentGroupId?: string             // 현재 매칭 시도 중인 모임방 ID
+  groupFeeAmount?: number             // 모임방 수수료 금액
+  // 전체발주 전환 관련
+  expandToPublicChecked?: boolean     // 발주 시 "매칭 실패시 전체발주" 체크 여부
+  expandedToPublic?: boolean          // 실제 전체발주로 전환되었는지 여부
+  publicFallbackFee?: number          // 전체발주 전환 시 예상 수수료
+  // 연합모임방 전파 관련
+  allianceGroupIds?: string[]         // 전파될 연합 모임방 ID 목록
+  alliancePhase?: number              // 현재 연합 전파 단계 (0: 원래 모임방, 1: 연합1순위 ...)
+  groupMatchingDeadline?: string      // 모임방 매칭 마감 시간 (ISO string)
 }
 
 type CardVariant = "blue" | "orange" | "gray"
