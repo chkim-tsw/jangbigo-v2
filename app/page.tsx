@@ -95,6 +95,7 @@ export default function App() {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false)
   const [pendingTab, setPendingTab] = useState<TabType | null>(null)
   const [hideGNB, setHideGNB] = useState(false)
+  const [isOrderInProgress, setIsOrderInProgress] = useState(false)
   const orderTabRef = useRef<{ hasUnsavedChanges: () => boolean; saveDraft: () => void } | null>(null)
   const [showLoginRequired, setShowLoginRequired] = useState(false)
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn)
@@ -113,6 +114,27 @@ export default function App() {
       syncCashFromStore()
     }
   }, [isLoggedIn, authUser, userCash, initializeUserCash, syncCashFromStore])
+
+  // sessionStorage의 orderInProgress 변화를 감지하여 상태 동기화
+  useEffect(() => {
+    const checkProgress = () => {
+      const inProgress = sessionStorage.getItem("orderInProgress") === "true"
+      setIsOrderInProgress(inProgress)
+    }
+    checkProgress()
+    
+    // storage 이벤트 및 커스텀 이벤트로 동기화
+    const handleStorageChange = () => checkProgress()
+    window.addEventListener("orderProgressChanged", handleStorageChange)
+    
+    // 주기적 체크 (sessionStorage는 storage 이벤트를 발생시키지 않으므로)
+    const interval = setInterval(checkProgress, 500)
+    
+    return () => {
+      window.removeEventListener("orderProgressChanged", handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [activeTab])
 
   const handleNavigate = (tab: string) => {
     setActiveTab(tab as TabType)
@@ -166,6 +188,7 @@ export default function App() {
     
     setShowLeaveConfirm(false)
     sessionStorage.removeItem("orderInProgress")
+    setIsOrderInProgress(false)
     if (pendingTab) {
       setActiveTab(pendingTab)
       setPendingTab(null)
@@ -175,6 +198,7 @@ export default function App() {
   const handleLeaveWithoutSave = () => {
     setShowLeaveConfirm(false)
     sessionStorage.removeItem("orderInProgress")
+    setIsOrderInProgress(false)
     // 임시저장 데이터도 삭제
     localStorage.removeItem("orderDraft")
     if (pendingTab) {
@@ -220,7 +244,12 @@ export default function App() {
       </main>
 
       {!hideGNB && (
-        <BottomNavigation activeTab={activeTab} onTabChange={handleTabChange} onResetTab={handleResetTab} />
+        <BottomNavigation 
+          activeTab={activeTab} 
+          onTabChange={handleTabChange} 
+          onResetTab={handleResetTab}
+          disabledTabs={isOrderInProgress && activeTab === "order" ? ["order"] : []}
+        />
       )}
       
       <LeaveConfirmModal
