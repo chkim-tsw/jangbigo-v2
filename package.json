@@ -75,6 +75,7 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.9",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.9",
     "typescript": "^5"

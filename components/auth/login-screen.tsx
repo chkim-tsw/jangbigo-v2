@@ -5,6 +5,7 @@ import { ChevronLeft, X, Shield, CheckCircle2, Phone } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAuthStore, getKakaoAuthUrl, getNaverAuthUrl } from "@/lib/auth-store"
+import { apiPost, apiGet, setToken } from "@/lib/api/client"
 
 interface LoginScreenProps {
   onClose: () => void
@@ -37,6 +38,30 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
 
   // 결과 상태
   const [resultType, setResultType] = useState<"linked" | "created" | null>(null)
+
+  const isDev = process.env.NODE_ENV === "development"
+
+  // 개발 환경 테스트 즉시 로그인
+  const handleTestLogin = useCallback(async (provider: "kakao" | "naver") => {
+    try {
+      setError(null)
+      const { setUser } = useAuthStore.getState()
+      const data = await apiPost<{
+        status: string
+        token: string
+        user: { id: string; name: string; role: string; profileImage: string | null }
+      }>("/api/auth/test-login", { provider })
+
+      if (data.token) {
+        setToken(data.token)
+        const meData = await apiGet<{ user: Parameters<typeof setUser>[0] }>("/api/auth/me")
+        setUser(meData.user)
+        onLoginSuccess()
+      }
+    } catch {
+      setError("테스트 로그인에 실패했습니다.")
+    }
+  }, [onLoginSuccess])
 
   // SNS 로그인 후 전화번호 인증 필요시 자동으로 단계 전환
   useEffect(() => {
@@ -208,6 +233,33 @@ export function LoginScreen({ onClose, onLoginSuccess, dismissable = true }: Log
           </div>
 
           {error && <p className="text-destructive text-sm mt-4">{error}</p>}
+
+          {isDev && (
+            <div className="w-full max-w-sm mt-6">
+              <div className="relative mb-3">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-background px-2 text-muted-foreground">개발 테스트 즉시 로그인</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <button
+                  className="w-full h-11 rounded-xl text-sm font-medium border-2 border-dashed border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors"
+                  onClick={() => handleTestLogin("kakao")}
+                >
+                  [DEV] 카카오 테스트 계정 즉시 로그인
+                </button>
+                <button
+                  className="w-full h-11 rounded-xl text-sm font-medium border-2 border-dashed border-emerald-400 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors"
+                  onClick={() => handleTestLogin("naver")}
+                >
+                  [DEV] 네이버 테스트 계정 즉시 로그인
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="mt-8 text-center">
             <p className="text-sm text-primary">
